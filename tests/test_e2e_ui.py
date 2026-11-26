@@ -1361,7 +1361,14 @@ def test_reacher_tv_episode_search_runs_without_extra_selection(tmp_path) -> Non
         page.wait_for_selector("#tvResults details.tv-season[open] .tv-episode-card")
         first_episode = page.locator("#tvResults details.tv-season[open] .tv-episode-card").first
         assert "done" in first_episode.locator(".tv-episode-status").text_content().lower()
-        assert first_episode.locator(".tv-result-item a").first.text_content().lower().find("reacher") >= 0
+        # The job completion poll can land just before the final episode-results render.
+        page.wait_for_function(
+            """() => {
+              const title = document.querySelector('#tvResults details.tv-season[open] .tv-episode-card .tv-result-item a');
+              return Boolean(title && /reacher/i.test(title.textContent || ''));
+            }""",
+            timeout=10000,
+        )
 
 
 @pytest.mark.e2e
