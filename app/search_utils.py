@@ -51,6 +51,19 @@ def parse_duration_to_seconds(value: str | None) -> int:
     return 0
 
 
+def parse_resolution_height(title: str | None) -> int:
+    text = str(title or "").lower()
+    if re.search(r"\b(?:2160p|4k|uhd)\b", text):
+        return 2160
+    if re.search(r"\b(?:1080p|fhd)\b", text):
+        return 1080
+    if re.search(r"\b720p\b", text):
+        return 720
+    if re.search(r"\b(?:576p|480p)\b", text):
+        return 480
+    return 0
+
+
 def dedupe_queries(values: list[str], *, limit: int | None = None) -> list[str]:
     ordered: list[str] = []
     seen: set[str] = set()

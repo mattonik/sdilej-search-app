@@ -22,6 +22,9 @@ export const initFileSearch = ({
     releaseYearInput,
     maxResultsInput,
     minDurationInput,
+    minResolutionInput,
+    maxSizeInput,
+    hideTvEpisodesInput,
     fileSearchAdvancedFilters,
     fileSearchActiveFilters,
     fileResultsToolbar,
@@ -92,10 +95,13 @@ export const initFileSearch = ({
       `Year ${releaseYearInput?.value || "none"}`,
       `Max ${maxResultsInput?.value || "120"}`,
       `Min duration ${minDurationInput?.value ? `${minDurationInput.value} min` : "none"}`,
+      `Resolution ${minResolutionInput?.selectedOptions?.[0]?.textContent?.trim() || "Any"}`,
+      `Max size ${maxSizeInput?.value ? `${maxSizeInput.value} GB` : "none"}`,
     ];
     if (strictDubbingInput?.checked) {
       parts.push("Strict dubbing");
     }
+    if (hideTvEpisodesInput?.checked) parts.push("TV episodes hidden");
 
     fileSearchActiveFilters.innerHTML = `<strong>Active filters:</strong> ${parts.map((part) => `<code>${part}</code>`).join(" ")}`;
   };

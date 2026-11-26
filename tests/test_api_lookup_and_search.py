@@ -350,6 +350,29 @@ def test_search_filters_results_below_minimum_duration(app_factory) -> None:
     assert [item["file_id"] for item in response.json()["results"]] == [2]
 
 
+def test_search_filters_resolution_size_and_tv_episodes(app_factory) -> None:
+    episode = build_search_result(file_id=1, title="Show S01E01 1080p", size="1 GB")
+    low_resolution = build_search_result(file_id=2, title="Film 720p", size="1 GB")
+    oversized = build_search_result(file_id=3, title="Film 1080p", size="8 GB")
+    preferred = build_search_result(file_id=4, title="Film 1080p", size="4 GB")
+    app = app_factory(client_instance=FakeSdilejClient(responses_by_query={"Example": [episode, low_resolution, oversized, preferred]}))
+
+    with TestClient(app) as client:
+        response = client.get(
+            "/api/search",
+            params={
+                "query": "Example",
+                "category": "all",
+                "min_resolution": 1080,
+                "max_size_gb": 5,
+                "hide_tv_episodes": True,
+            },
+        )
+
+    assert response.status_code == 200
+    assert [item["file_id"] for item in response.json()["results"]] == [4]
+
+
 @responses.activate
 def test_movie_info_link_endpoint_returns_not_found_for_unmatched_titles(storage) -> None:
     responses.get(

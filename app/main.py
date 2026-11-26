@@ -30,6 +30,8 @@ from .search_utils import (
     build_tv_search_aliases,
     search_tv_episode_results,
     parse_duration_to_seconds,
+    parse_resolution_height,
+    parse_size_to_bytes,
     select_effective_tv_search_aliases,
     strip_internal_result_fields,
 )
@@ -511,9 +513,23 @@ def _search_files(
     audio_preference: AudioPreference,
     release_year: int | None,
     min_duration_minutes: int,
+    min_resolution: int,
+    max_size_gb: float,
+    hide_tv_episodes: bool,
     max_results: int,
     services: ServiceContainer,
 ) -> SearchResponse:
+    def matches_filters(result) -> bool:
+        if min_duration_minutes > 0 and parse_duration_to_seconds(result.duration) < min_duration_minutes * 60:
+            return False
+        if min_resolution > 0 and parse_resolution_height(result.title) < min_resolution:
+            return False
+        if max_size_gb > 0:
+            size_bytes = parse_size_to_bytes(result.size)
+            if size_bytes <= 0 or size_bytes > max_size_gb * 1024**3:
+                return False
+        return not (hide_tv_episodes and classify_media_title(result.title).media_kind == "tv")
+
     normalized_query = query.strip()
     if category != "video" or not normalized_query:
         response = services.client.search(
@@ -527,8 +543,8 @@ def _search_files(
             release_year=release_year,
             max_results=max_results,
         )
-        if min_duration_minutes > 0:
-            response.results = [result for result in response.results if parse_duration_to_seconds(result.duration) >= min_duration_minutes * 60]
+        if min_duration_minutes > 0 or min_resolution > 0 or max_size_gb > 0 or hide_tv_episodes:
+            response.results = [result for result in response.results if matches_filters(result)]
             response.result_count = len(response.results)
         return response
 
@@ -545,8 +561,8 @@ def _search_files(
         release_year=release_year,
         max_results_per_query=max_results,
         max_results_total=max_results,
-        result_filter=(lambda result, _query: parse_duration_to_seconds(result.duration) >= min_duration_minutes * 60)
-        if min_duration_minutes > 0 else None,
+        result_filter=(lambda result, _query: matches_filters(result))
+        if min_duration_minutes > 0 or min_resolution > 0 or max_size_gb > 0 or hide_tv_episodes else None,
     )
     if aggregated["expanded_queries"] and len(aggregated["query_errors"]) == len(aggregated["expanded_queries"]):
         raise SearchUpstreamError("All Sdilej search queries failed. Try again shortly.")

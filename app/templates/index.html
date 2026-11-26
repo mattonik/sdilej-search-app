@@ -547,6 +547,23 @@
                   Minimum duration (minutes)
                   <input id="minDurationInput" type="number" name="min_duration_minutes" min="0" max="600" value="{{ min_duration_minutes }}" placeholder="e.g. 60" />
                 </label>
+                <label>
+                  Minimum resolution
+                  <select id="minResolutionInput" name="min_resolution">
+                    <option value="0" {% if not min_resolution %}selected{% endif %}>Any</option>
+                    <option value="720" {% if min_resolution == 720 %}selected{% endif %}>720p+</option>
+                    <option value="1080" {% if min_resolution == 1080 %}selected{% endif %}>1080p+ (Full HD)</option>
+                    <option value="2160" {% if min_resolution == 2160 %}selected{% endif %}>4K+</option>
+                  </select>
+                </label>
+                <label>
+                  Maximum size (GB)
+                  <input id="maxSizeInput" type="number" name="max_size_gb" min="0" max="100" step="0.1" value="{{ max_size_gb or '' }}" placeholder="e.g. 5" />
+                </label>
+                <label class="checkbox-field">
+                  Hide TV episodes
+                  <span><input id="hideTvEpisodesInput" type="checkbox" name="hide_tv_episodes" value="true" {% if hide_tv_episodes %}checked{% endif %} /> only SxxEyy / 1x02 results</span>
+                </label>
               </div>
             </details>
 

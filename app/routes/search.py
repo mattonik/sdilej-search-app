@@ -40,6 +40,9 @@ def index(
     audio_preference: AudioPreference = Query(default=DEFAULT_AUDIO_PREFERENCE),
     release_year: str = Query(default="", max_length=8),
     min_duration_minutes: int = Query(default=0, ge=0, le=600),
+    min_resolution: int = Query(default=0, ge=0, le=2160),
+    max_size_gb: float = Query(default=0, ge=0, le=100),
+    hide_tv_episodes: bool = Query(default=False),
     max_results: int = Query(default=120, ge=1, le=500),
 ):
     error: str | None = None
@@ -59,6 +62,9 @@ def index(
                 audio_preference=audio_preference,
                 release_year=parsed_release_year,
                 min_duration_minutes=min_duration_minutes,
+                min_resolution=min_resolution,
+                max_size_gb=max_size_gb,
+                hide_tv_episodes=hide_tv_episodes,
                 max_results=max_results,
                 services=services,
             )
@@ -81,6 +87,9 @@ def index(
             "audio_preference": audio_preference,
             "release_year": release_year,
             "min_duration_minutes": min_duration_minutes,
+            "min_resolution": min_resolution,
+            "max_size_gb": max_size_gb,
+            "hide_tv_episodes": hide_tv_episodes,
             "max_results": max_results,
             "error": error,
             "search": search_response,
@@ -120,6 +129,9 @@ def api_search(
     audio_preference: AudioPreference = Query(default=DEFAULT_AUDIO_PREFERENCE),
     release_year: str = Query(default="", max_length=8),
     min_duration_minutes: int = Query(default=0, ge=0, le=600),
+    min_resolution: int = Query(default=0, ge=0, le=2160),
+    max_size_gb: float = Query(default=0, ge=0, le=100),
+    hide_tv_episodes: bool = Query(default=False),
     max_results: int = Query(default=120, ge=1, le=500),
 ):
     try:
@@ -135,6 +147,9 @@ def api_search(
             audio_preference=audio_preference,
             release_year=parsed_release_year,
             min_duration_minutes=min_duration_minutes,
+            min_resolution=min_resolution,
+            max_size_gb=max_size_gb,
+            hide_tv_episodes=hide_tv_episodes,
             max_results=max_results,
             services=services,
         )
