@@ -334,6 +334,22 @@ def test_sdilej_popular_endpoint_classifies_movies_and_tv_episodes(app_factory) 
     assert items[1]["search_query"] == "Reacher S02E08"
 
 
+def test_search_filters_results_below_minimum_duration(app_factory) -> None:
+    short_episode = build_search_result(file_id=1, title="Show S01E01", detected_languages=["EN"])
+    short_episode.duration = "00:24:00"
+    feature = build_search_result(file_id=2, title="Feature film", detected_languages=["EN"])
+    feature.duration = "02:03:00"
+    unknown_duration = build_search_result(file_id=3, title="Unknown duration", detected_languages=["EN"])
+    unknown_duration.duration = None
+    app = app_factory(client_instance=FakeSdilejClient(responses_by_query={"Example": [short_episode, feature, unknown_duration]}))
+
+    with TestClient(app) as client:
+        response = client.get("/api/search", params={"query": "Example", "category": "all", "min_duration_minutes": 60})
+
+    assert response.status_code == 200
+    assert [item["file_id"] for item in response.json()["results"]] == [2]
+
+
 @responses.activate
 def test_movie_info_link_endpoint_returns_not_found_for_unmatched_titles(storage) -> None:
     responses.get(

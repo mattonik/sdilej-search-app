@@ -40,6 +40,7 @@ import { initMovieDiscovery } from "./movie-discovery.js";
       const strictDubbingInput = document.getElementById("strictDubbingInput");
       const releaseYearInput = document.getElementById("releaseYearInput");
       const maxResultsInput = document.getElementById("maxResultsInput");
+      const minDurationInput = document.getElementById("minDurationInput");
       const fileSearchForm = document.getElementById("fileSearchForm");
       const fileSearchAdvancedFilters = document.getElementById("fileSearchAdvancedFilters");
       const fileSearchActiveFilters = document.getElementById("fileSearchActiveFilters");
@@ -450,6 +451,7 @@ import { initMovieDiscovery } from "./movie-discovery.js";
           strictDubbingInput,
           releaseYearInput,
           maxResultsInput,
+          minDurationInput,
           fileSearchAdvancedFilters,
           fileSearchActiveFilters,
           fileResultsToolbar,
@@ -544,7 +546,7 @@ import { initMovieDiscovery } from "./movie-discovery.js";
         refreshActiveTvSearchJob,
       } = tvApi;
 
-      [categorySelect, sortSelect, languageInput, languageScopeSelect, audioPreferenceSelect, strictDubbingInput, releaseYearInput, maxResultsInput].forEach((el) => {
+      [categorySelect, sortSelect, languageInput, languageScopeSelect, audioPreferenceSelect, strictDubbingInput, releaseYearInput, maxResultsInput, minDurationInput].forEach((el) => {
         el?.addEventListener("change", () => {
           renderFileSearchActiveFilters();
           syncFileFiltersToTvEditor();

@@ -39,6 +39,7 @@ def index(
     strict_dubbing: bool = Query(default=False),
     audio_preference: AudioPreference = Query(default=DEFAULT_AUDIO_PREFERENCE),
     release_year: str = Query(default="", max_length=8),
+    min_duration_minutes: int = Query(default=0, ge=0, le=600),
     max_results: int = Query(default=120, ge=1, le=500),
 ):
     error: str | None = None
@@ -57,6 +58,7 @@ def index(
                 strict_dubbing=strict_dubbing,
                 audio_preference=audio_preference,
                 release_year=parsed_release_year,
+                min_duration_minutes=min_duration_minutes,
                 max_results=max_results,
                 services=services,
             )
@@ -78,6 +80,7 @@ def index(
             "strict_dubbing": strict_dubbing,
             "audio_preference": audio_preference,
             "release_year": release_year,
+            "min_duration_minutes": min_duration_minutes,
             "max_results": max_results,
             "error": error,
             "search": search_response,
@@ -116,6 +119,7 @@ def api_search(
     strict_dubbing: bool = Query(default=False),
     audio_preference: AudioPreference = Query(default=DEFAULT_AUDIO_PREFERENCE),
     release_year: str = Query(default="", max_length=8),
+    min_duration_minutes: int = Query(default=0, ge=0, le=600),
     max_results: int = Query(default=120, ge=1, le=500),
 ):
     try:
@@ -130,6 +134,7 @@ def api_search(
             strict_dubbing=strict_dubbing,
             audio_preference=audio_preference,
             release_year=parsed_release_year,
+            min_duration_minutes=min_duration_minutes,
             max_results=max_results,
             services=services,
         )

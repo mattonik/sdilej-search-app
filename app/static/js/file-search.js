@@ -21,6 +21,7 @@ export const initFileSearch = ({
     strictDubbingInput,
     releaseYearInput,
     maxResultsInput,
+    minDurationInput,
     fileSearchAdvancedFilters,
     fileSearchActiveFilters,
     fileResultsToolbar,
@@ -90,6 +91,7 @@ export const initFileSearch = ({
       `Sort ${sortSelect?.selectedOptions?.[0]?.textContent?.trim() || sortSelect?.value || "default"}`,
       `Year ${releaseYearInput?.value || "none"}`,
       `Max ${maxResultsInput?.value || "120"}`,
+      `Min duration ${minDurationInput?.value ? `${minDurationInput.value} min` : "none"}`,
     ];
     if (strictDubbingInput?.checked) {
       parts.push("Strict dubbing");

@@ -39,6 +39,18 @@ def parse_size_to_bytes(size_text: str | None) -> int:
     return int(value * factors.get(unit, 1))
 
 
+def parse_duration_to_seconds(value: str | None) -> int:
+    parts = str(value or "").strip().split(":")
+    if not all(part.isdigit() for part in parts):
+        return 0
+    values = [int(part) for part in parts]
+    if len(values) == 2:
+        return values[0] * 60 + values[1]
+    if len(values) == 3:
+        return values[0] * 3600 + values[1] * 60 + values[2]
+    return 0
+
+
 def dedupe_queries(values: list[str], *, limit: int | None = None) -> list[str]:
     ordered: list[str] = []
     seen: set[str] = set()

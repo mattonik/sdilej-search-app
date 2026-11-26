@@ -29,6 +29,7 @@ from .search_utils import (
     build_tv_episode_result_scorer,
     build_tv_search_aliases,
     search_tv_episode_results,
+    parse_duration_to_seconds,
     select_effective_tv_search_aliases,
     strip_internal_result_fields,
 )
@@ -509,12 +510,13 @@ def _search_files(
     strict_dubbing: bool,
     audio_preference: AudioPreference,
     release_year: int | None,
+    min_duration_minutes: int,
     max_results: int,
     services: ServiceContainer,
 ) -> SearchResponse:
     normalized_query = query.strip()
     if category != "video" or not normalized_query:
-        return services.client.search(
+        response = services.client.search(
             query=query,
             category=category,
             sort=sort,
@@ -525,6 +527,10 @@ def _search_files(
             release_year=release_year,
             max_results=max_results,
         )
+        if min_duration_minutes > 0:
+            response.results = [result for result in response.results if parse_duration_to_seconds(result.duration) >= min_duration_minutes * 60]
+            response.result_count = len(response.results)
+        return response
 
     title_metadata = _resolve_video_metadata(normalized_query, release_year, services=services)
     aggregated = aggregate_query_results(
@@ -539,6 +545,8 @@ def _search_files(
         release_year=release_year,
         max_results_per_query=max_results,
         max_results_total=max_results,
+        result_filter=(lambda result, _query: parse_duration_to_seconds(result.duration) >= min_duration_minutes * 60)
+        if min_duration_minutes > 0 else None,
     )
     if aggregated["expanded_queries"] and len(aggregated["query_errors"]) == len(aggregated["expanded_queries"]):
         raise SearchUpstreamError("All Sdilej search queries failed. Try again shortly.")
