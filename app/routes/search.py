@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
+from pydantic import BeforeValidator
 
 from ..api_models import MovieInfoLinkPayload, MovieLookupPayload, SaveCandidatePayload
 from ..models import AudioPreference
@@ -28,6 +31,16 @@ from ..search_utils import SearchUpstreamError
 router = APIRouter()
 
 
+def _empty_number_to_zero(value: object) -> object:
+    """Treat an empty optional numeric form field as its disabled-filter value."""
+    if isinstance(value, str) and not value.strip():
+        return 0
+    return value
+
+
+MaxSizeGb = Annotated[float, BeforeValidator(_empty_number_to_zero)]
+
+
 @router.get("/")
 def index(
     request: Request,
@@ -41,7 +54,7 @@ def index(
     release_year: str = Query(default="", max_length=8),
     min_duration_minutes: int = Query(default=0, ge=0, le=600),
     min_resolution: int = Query(default=0, ge=0, le=2160),
-    max_size_gb: float = Query(default=0, ge=0, le=100),
+    max_size_gb: Annotated[MaxSizeGb, Query(ge=0, le=100)] = 0,
     hide_tv_episodes: bool = Query(default=False),
     max_results: int = Query(default=120, ge=1, le=500),
 ):
@@ -130,7 +143,7 @@ def api_search(
     release_year: str = Query(default="", max_length=8),
     min_duration_minutes: int = Query(default=0, ge=0, le=600),
     min_resolution: int = Query(default=0, ge=0, le=2160),
-    max_size_gb: float = Query(default=0, ge=0, le=100),
+    max_size_gb: Annotated[MaxSizeGb, Query(ge=0, le=100)] = 0,
     hide_tv_episodes: bool = Query(default=False),
     max_results: int = Query(default=120, ge=1, le=500),
 ):

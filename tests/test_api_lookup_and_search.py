@@ -350,6 +350,19 @@ def test_search_filters_results_below_minimum_duration(app_factory) -> None:
     assert [item["file_id"] for item in response.json()["results"]] == [2]
 
 
+def test_search_treats_empty_max_size_as_an_unset_filter(app_factory) -> None:
+    result = build_search_result(file_id=1, title="Example film", size="8 GB")
+    app = app_factory(client_instance=FakeSdilejClient(responses_by_query={"Example": [result]}))
+
+    with TestClient(app) as client:
+        api_response = client.get("/api/search", params={"query": "Example", "max_size_gb": ""})
+        page_response = client.get("/", params={"query": "Example", "max_size_gb": ""})
+
+    assert api_response.status_code == 200
+    assert [item["file_id"] for item in api_response.json()["results"]] == [1]
+    assert page_response.status_code == 200
+
+
 def test_search_filters_resolution_size_and_tv_episodes(app_factory) -> None:
     episode = build_search_result(file_id=1, title="Show S01E01 1080p", size="1 GB")
     low_resolution = build_search_result(file_id=2, title="Film 720p", size="1 GB")

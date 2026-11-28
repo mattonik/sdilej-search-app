@@ -13,6 +13,7 @@ export const initFileSearch = ({
   refreshDownloads,
 }) => {
   const {
+    fileSearchForm,
     categorySelect,
     sortSelect,
     languageInput,
@@ -247,6 +248,13 @@ export const initFileSearch = ({
     statusEl.textContent = message || "";
     statusEl.dataset.mode = mode;
   };
+
+  fileSearchForm?.addEventListener("submit", () => {
+    // Avoid serializing an empty optional number as max_size_gb=.
+    if (maxSizeInput && !maxSizeInput.value.trim()) {
+      maxSizeInput.disabled = true;
+    }
+  });
 
   musicQueueAllBtn?.addEventListener("click", async () => {
     const cards = Array.from(fileResultsGrid?.querySelectorAll(".result-card[data-detail-url]") || []);

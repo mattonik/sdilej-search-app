@@ -446,6 +446,7 @@ import { initMovieDiscovery } from "./movie-discovery.js";
 
       fileSearchApi = initFileSearch({
         elements: {
+          fileSearchForm,
           categorySelect,
           sortSelect,
           languageInput,
