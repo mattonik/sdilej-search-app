@@ -88,6 +88,17 @@ export const api = {
   listSdilejPopular(limit = 80) {
     return jsonRequest(`/api/discovery/sdilej-popular?limit=${encodeURIComponent(limit)}`);
   },
+  searchInternetArchive({ query, mediaType = "movies", limit = 12 }) {
+    const params = new URLSearchParams({ query, media_type: mediaType, limit: String(limit) });
+    return jsonRequest(`/api/discovery/archive?${params.toString()}`);
+  },
+  resolveInternetArchiveItem(payload) {
+    return jsonRequest("/api/discovery/archive/resolve", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  },
   scanMissingTv(payload) {
     return jsonRequest("/api/library/tv/missing", {
       method: "POST",

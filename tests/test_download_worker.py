@@ -95,3 +95,30 @@ def test_throttle_observes_cancel_and_changed_limit(storage, monkeypatch):
     worker._stop_event.set()
     with pytest.raises(DownloadCanceledError):
         worker._throttle(256 * 1024)
+
+
+def test_archive_job_downloads_validated_direct_media(storage, tmp_path, monkeypatch):
+    storage.enqueue_download_job(
+        detail_url="https://archive.org/download/licensed-film/film.mp4",
+        file_id=None,
+        title="Licensed Film",
+        preferred_mode="auto",
+        source_type="archive",
+        source_metadata={"identifier": "licensed-film", "filename": "film.mp4", "media_type": "movies"},
+        output_dir=str(tmp_path),
+        priority=0,
+    )
+    job = storage.claim_next_download_job()
+    response = Mock(
+        status_code=200,
+        url="https://archive.org/download/licensed-film/film.mp4",
+        headers={"Content-Type": "video/mp4", "Content-Length": "4", "Accept-Ranges": "bytes"},
+    )
+    response.iter_content.return_value = [b"data"]
+    monkeypatch.setattr("app.downloader.requests.get", lambda *args, **kwargs: response)
+
+    DownloadWorker(storage)._process_job(job)
+
+    result = storage.get_download_job(job["id"])
+    assert result["status"] == "done"
+    assert (tmp_path / "film.mp4").read_bytes() == b"data"

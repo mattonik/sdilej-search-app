@@ -8,6 +8,8 @@ import time
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+import requests
+
 from .sdilej_client import SdilejClient, SdilejClientError
 from .storage import Storage
 from .youtube_downloader import YoutubeDownloader, YoutubeDownloadError
@@ -113,6 +115,9 @@ class DownloadWorker:
         source_type = str(job.get("source_type") or "sdilej").lower().strip()
         if source_type == "youtube":
             self._process_youtube_job(job)
+            return
+        if source_type == "archive":
+            self._process_archive_job(job)
             return
 
         preferred_mode = str(job.get("preferred_mode") or "auto")
@@ -356,6 +361,106 @@ class DownloadWorker:
             if "response" in locals():
                 response.close()
             client.session.close()
+
+    def _process_archive_job(self, job: dict) -> None:
+        """Download a server-validated public Archive file without Sdilej credentials."""
+        job_id = int(job["id"])
+        detail_url = str(job["detail_url"])
+        source_metadata = job.get("source_metadata") if isinstance(job.get("source_metadata"), dict) else {}
+        hostname = (urlparse(detail_url).hostname or "").lower()
+        if hostname != "archive.org" and not hostname.endswith(".archive.org"):
+            self.storage.fail_download_job(job_id, error="Invalid Internet Archive download URL.", final_url=None, status_code=None)
+            return
+
+        response = None
+        try:
+            output_dir = self._resolve_output_dir(job.get("output_dir"))
+            output_dir.mkdir(parents=True, exist_ok=True)
+            source_filename = str(source_metadata.get("filename") or "").strip()
+            filename = self._sanitize_filename(source_filename) if source_filename else ""
+            if not filename:
+                filename = self._resolve_filename(
+                    content_disposition=None,
+                    fallback_title=str(job.get("title") or "Internet Archive download"),
+                    fallback_url=detail_url,
+                    job=job,
+                )
+            final_path = self._resolve_unique_path(output_dir / filename)
+            part_path = final_path.with_suffix(final_path.suffix + ".part")
+            self.storage.set_download_working_path(job_id, str(part_path))
+
+            response = requests.get(detail_url, stream=True, allow_redirects=True, timeout=DOWNLOAD_TIMEOUT_SECONDS)
+            status_code = response.status_code
+            final_url = response.url
+            response.raise_for_status()
+            if self._is_html_response(response):
+                raise RuntimeError("Internet Archive returned HTML instead of a media file.")
+
+            bytes_total = self._parse_content_length(response.headers.get("Content-Length"))
+            bytes_downloaded = 0
+            append_mode = "wb"
+            existing_size = part_path.stat().st_size if part_path.exists() else 0
+            if existing_size and self._supports_resume(response):
+                response.close()
+                response = requests.get(
+                    detail_url,
+                    headers={"Range": f"bytes={existing_size}-"},
+                    stream=True,
+                    allow_redirects=True,
+                    timeout=DOWNLOAD_TIMEOUT_SECONDS,
+                )
+                status_code = response.status_code
+                final_url = response.url
+                response.raise_for_status()
+                if response.status_code == 206:
+                    append_mode = "ab"
+                    bytes_downloaded = existing_size
+                    bytes_total = self._extract_total_from_content_range(response.headers.get("Content-Range")) or bytes_total
+                else:
+                    part_path.unlink(missing_ok=True)
+            elif existing_size:
+                part_path.unlink(missing_ok=True)
+
+            started_at = time.time()
+            last_progress_push = 0.0
+            with open(part_path, append_mode) as handle:
+                for chunk in response.iter_content(chunk_size=DOWNLOAD_CHUNK_SIZE):
+                    if self._stop_event.is_set() or self.storage.is_job_canceled(job_id):
+                        raise DownloadCanceledError("Job canceled. Partial file kept for resume.")
+                    if not chunk:
+                        continue
+                    self._throttle(len(chunk), job_id=job_id)
+                    handle.write(chunk)
+                    bytes_downloaded += len(chunk)
+                    now = time.time()
+                    if now - last_progress_push >= 1.0:
+                        elapsed = max(now - started_at, 0.001)
+                        self.storage.update_download_progress(
+                            job_id,
+                            bytes_downloaded=bytes_downloaded,
+                            bytes_total=bytes_total,
+                            speed_bps=max(bytes_downloaded, 0) / elapsed,
+                            final_url=final_url,
+                        )
+                        last_progress_push = now
+
+            response.close()
+            os.replace(part_path, final_path)
+            self.storage.complete_download_job(
+                job_id,
+                save_path=str(final_path),
+                final_url=final_url,
+                bytes_total=bytes_total if bytes_total is not None else bytes_downloaded,
+                status_code=status_code,
+            )
+            self._run_post_complete_actions(job_id)
+        except DownloadCanceledError as exc:
+            self.storage.fail_download_job(job_id, error=str(exc), final_url=locals().get("final_url"), status_code=locals().get("status_code"))
+        except Exception as exc:  # noqa: BLE001
+            self.storage.fail_download_job(job_id, error=str(exc), final_url=locals().get("final_url"), status_code=locals().get("status_code"))
+        finally:
+            if response is not None:
+                response.close()
 
     def _process_youtube_job(self, job: dict) -> None:
         job_id = int(job["id"])

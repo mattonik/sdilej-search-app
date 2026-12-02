@@ -44,6 +44,11 @@ class YoutubeAuthTestPayload(BaseModel):
     detail_url: str = Field(min_length=1, max_length=500)
 
 
+class ArchiveResolvePayload(BaseModel):
+    identifier: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9._-]+$")
+    media_type: Literal["movies", "audio"] = "movies"
+
+
 DestinationPreset = Literal["auto", "movies", "tv", "kids_movies", "kids_tv", "music", "unsorted"]
 
 
@@ -51,7 +56,7 @@ class EnqueueDownloadPayload(BaseModel):
     detail_url: str
     file_id: int | None = None
     title: str | None = None
-    source_type: Literal["sdilej", "youtube"] = "sdilej"
+    source_type: Literal["sdilej", "youtube", "archive"] = "sdilej"
     source_metadata: dict | None = None
     preferred_mode: Literal["auto", "premium", "free"] = "auto"
     priority: int = Field(default=0, ge=-100, le=100)

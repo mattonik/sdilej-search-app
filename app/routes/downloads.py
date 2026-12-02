@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from ..diagnostics import error_response
 from ..api_models import (
     AccountPayload,
+    ArchiveResolvePayload,
     ClearDownloadsPayload,
     DownloadSettingsPayload,
     EnqueueDownloadPayload,
@@ -28,9 +29,31 @@ from ..main import (
 from ..services import get_services as _get_services
 from ..sdilej_client import SdilejClient, SdilejClientError
 from ..kids_catalog import KidsCatalogError, VeseleRozpravkyClient
+from ..internet_archive import InternetArchiveClient, InternetArchiveError
 from ..youtube_downloader import YoutubeDownloadError, YoutubeDownloader, validate_youtube_cookies
 
 router = APIRouter()
+
+
+@router.post("/api/discovery/archive/resolve")
+def api_discovery_archive_resolve(request: Request, payload: ArchiveResolvePayload):
+    """Resolve a licensed Archive item server-side before it reaches the queue."""
+    try:
+        download = InternetArchiveClient().resolve_download(
+            identifier=payload.identifier,
+            media_type=payload.media_type,
+        )
+        return JSONResponse(download.to_dict())
+    except InternetArchiveError as exc:
+        return _download_error(
+            request,
+            status_code=400,
+            error="Internet Archive item cannot be queued.",
+            error_code="archive_item_not_downloadable",
+            hint="Only public items with an explicit Creative Commons or public-domain license can be queued.",
+            retryable=False,
+            details=str(exc),
+        )
 
 
 def _managed_youtube_cookies_path() -> Path:
@@ -524,6 +547,16 @@ def api_downloads_enqueue(request: Request, payload: EnqueueDownloadPayload):
             source_metadata = {**source_metadata, "kids_catalog": resolved}
             detail_url = resolved["youtube_url"]
 
+        if source_type == "archive":
+            identifier = str(source_metadata.get("identifier") or "").strip()
+            media_type = str(source_metadata.get("media_type") or "movies").strip()
+            archive_download = InternetArchiveClient().resolve_download(
+                identifier=identifier,
+                media_type=media_type,
+            )
+            detail_url = archive_download.detail_url
+            source_metadata = {**source_metadata, **archive_download.to_dict()}
+
         file_id = payload.file_id if payload.file_id is not None else (_extract_file_id(detail_url) if source_type == "sdilej" else None)
         metadata_title = source_metadata.get("title")
         title = payload.title.strip() if payload.title else (str(metadata_title).strip() if metadata_title else None)
@@ -534,7 +567,7 @@ def api_downloads_enqueue(request: Request, payload: EnqueueDownloadPayload):
             title = title or probe.title
 
         if title is None:
-            title = detail_url.rsplit("/", 1)[-1] or "YouTube download"
+            title = detail_url.rsplit("/", 1)[-1] or "Download"
 
         saved_candidate = None
         if payload.source_saved_file_id is not None:
@@ -603,7 +636,7 @@ def api_downloads_enqueue(request: Request, payload: EnqueueDownloadPayload):
 
         settings = services.storage.get_download_settings()
         effective_chunk_count = payload.chunk_count or settings["default_chunk_count"]
-        effective_preferred_mode = "auto" if source_type == "youtube" else payload.preferred_mode
+        effective_preferred_mode = "auto" if source_type in {"youtube", "archive"} else payload.preferred_mode
         destination_subpath = media_plan["destination_subpath"]
         resolved_output_dir = media_plan["resolved_output_dir"]
 
@@ -644,6 +677,16 @@ def api_downloads_enqueue(request: Request, payload: EnqueueDownloadPayload):
             error_code="download_kids_catalog_resolve_failed",
             hint="Open the VeseleRozpravky page directly or paste the YouTube URL.",
             retryable=True,
+        )
+    except InternetArchiveError as exc:
+        return _download_error(
+            request,
+            status_code=400,
+            error="Internet Archive item cannot be queued.",
+            error_code="archive_item_not_downloadable",
+            hint="Only public items with an explicit Creative Commons or public-domain license can be queued.",
+            retryable=False,
+            details=str(exc),
         )
     except Exception as exc:  # noqa: BLE001
         return _download_error(

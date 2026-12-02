@@ -214,6 +214,8 @@ export const initQueueDialog = ({
       detail_url: queueDialogState.detailUrl,
       file_id: queueDialogState.fileId,
       title: queueDialogState.title || null,
+      source_type: queueDialogState.sourceType || "sdilej",
+      source_metadata: queueDialogState.sourceMetadata || null,
       preferred_mode: queueDialogMode.value || "premium",
       chunk_count: Number(queueDialogChunkCount.value || 1),
       priority: Number(queueDialogPriority.value || 0),

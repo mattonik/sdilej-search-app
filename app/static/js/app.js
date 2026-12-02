@@ -71,8 +71,15 @@ import { initMovieDiscovery } from "./movie-discovery.js";
       const movieDiscoveryResults = document.getElementById("movieDiscoveryResults");
       const movieDiscoverySourceBtn = document.getElementById("movieDiscoverySourceBtn");
       const sdilejPopularSourceBtn = document.getElementById("sdilejPopularSourceBtn");
+      const archiveSourceBtn = document.getElementById("archiveSourceBtn");
       const movieDiscoverySourcePanel = document.getElementById("movieDiscoverySourcePanel");
       const sdilejPopularSourcePanel = document.getElementById("sdilejPopularSourcePanel");
+      const archiveSourcePanel = document.getElementById("archiveSourcePanel");
+      const archiveSearchForm = document.getElementById("archiveSearchForm");
+      const archiveSearchQuery = document.getElementById("archiveSearchQuery");
+      const archiveMediaType = document.getElementById("archiveMediaType");
+      const archiveSearchStatus = document.getElementById("archiveSearchStatus");
+      const archiveSearchResults = document.getElementById("archiveSearchResults");
       const sdilejPopularFilter = document.getElementById("sdilejPopularFilter");
       const sdilejPopularType = document.getElementById("sdilejPopularType");
       const sdilejPopularSort = document.getElementById("sdilejPopularSort");
@@ -399,8 +406,15 @@ import { initMovieDiscovery } from "./movie-discovery.js";
           movieDiscoveryResults,
           movieDiscoverySourceBtn,
           sdilejPopularSourceBtn,
+          archiveSourceBtn,
           movieDiscoverySourcePanel,
           sdilejPopularSourcePanel,
+          archiveSourcePanel,
+          archiveSearchForm,
+          archiveSearchQuery,
+          archiveMediaType,
+          archiveSearchStatus,
+          archiveSearchResults,
           sdilejPopularFilter,
           sdilejPopularType,
           sdilejPopularSort,

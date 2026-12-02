@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
 from ..diagnostics import error_response
+from ..internet_archive import InternetArchiveClient, InternetArchiveError
 from ..media_routing import classify_media_title
 from ..services import get_services as _get_services
 from ..models import SearchResult
@@ -266,6 +267,44 @@ def api_discovery_sdilej_popular(
             error="Sdilej popular list could not be loaded.",
             error_code="sdilej_popular_list_failed",
             hint="Retry shortly; Sdilej may be temporarily unavailable.",
+            retryable=True,
+            details=str(exc),
+        )
+
+
+@router.get("/api/discovery/archive")
+def api_discovery_archive(
+    request: Request,
+    query: str = Query(min_length=1, max_length=200),
+    media_type: str = Query(default="movies", pattern="^(movies|audio)$"),
+    limit: int = Query(default=12, ge=1, le=24),
+):
+    try:
+        items = InternetArchiveClient().search(query=query, media_type=media_type, limit=limit)
+        return JSONResponse(
+            {
+                "source_url": "https://archive.org",
+                "license_policy": "Creative Commons or public-domain items only",
+                "items": items,
+            }
+        )
+    except InternetArchiveError as exc:
+        return error_response(
+            request,
+            status_code=502,
+            error="Internet Archive search could not be loaded.",
+            error_code="archive_search_failed",
+            hint="Retry shortly or open Internet Archive directly.",
+            retryable=True,
+            details=str(exc),
+        )
+    except Exception as exc:  # noqa: BLE001
+        return error_response(
+            request,
+            status_code=502,
+            error="Internet Archive search could not be loaded.",
+            error_code="archive_search_failed",
+            hint="Retry shortly or open Internet Archive directly.",
             retryable=True,
             details=str(exc),
         )

@@ -355,11 +355,12 @@
         <div id="movieDiscoveryPanel" role="tabpanel" class="movie-discovery-panel search-mode-panel hidden">
           <div class="search-section-intro">
             <h3>Explore</h3>
-            <p>Browse curated movie lists or the current popular files on Sdilej.</p>
+            <p>Browse movie lists, popular Sdilej files, or openly licensed Archive media.</p>
           </div>
           <div class="discovery-source-tabs" role="tablist" aria-label="Explore source">
             <button id="movieDiscoverySourceBtn" type="button" class="btn btn-pill active" role="tab" aria-selected="true">Movie lists</button>
             <button id="sdilejPopularSourceBtn" type="button" class="btn btn-pill" role="tab" aria-selected="false">Popular on Sdilej</button>
+            <button id="archiveSourceBtn" type="button" class="btn btn-pill" role="tab" aria-selected="false">Legal Archive</button>
           </div>
           <section id="movieDiscoverySourcePanel">
           <form id="movieDiscoveryForm" class="movie-discovery-form">
@@ -409,6 +410,25 @@
             </div>
             <div id="sdilejPopularStatus" class="download-status">Load the current Sdilej list when you need it.</div>
             <div id="sdilejPopularResults" class="movie-discovery-results"></div>
+          </section>
+          <section id="archiveSourcePanel" class="hidden">
+            <p class="discovery-source-note">Only items that explicitly declare a Creative Commons or public-domain license are shown. Download eligibility is checked again when you add an item to the queue.</p>
+            <form id="archiveSearchForm" class="movie-discovery-form">
+              <label>
+                Search Archive
+                <input id="archiveSearchQuery" type="search" maxlength="200" placeholder="e.g. night of the living dead" autocomplete="off" required />
+              </label>
+              <label>
+                Type
+                <select id="archiveMediaType">
+                  <option value="movies" selected>Movies / video</option>
+                  <option value="audio">Audio / music</option>
+                </select>
+              </label>
+              <button type="submit" class="btn btn-primary">Search legal media</button>
+            </form>
+            <div id="archiveSearchStatus" class="download-status">Search Internet Archive for legally redistributable media.</div>
+            <div id="archiveSearchResults" class="movie-discovery-results"></div>
           </section>
         </div>
 

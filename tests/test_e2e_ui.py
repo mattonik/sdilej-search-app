@@ -869,6 +869,59 @@ def test_sdilej_popular_explore_opens_movie_alternatives(tmp_path) -> None:
 
 
 @pytest.mark.e2e
+def test_legal_archive_explore_queues_a_server_validated_file(tmp_path) -> None:
+    app = _build_file_search_app(tmp_path)
+
+    with run_test_server(app) as base_url, launch_browser() as browser:
+        page = browser.new_page()
+        page.route(
+            "**/api/discovery/archive?**",
+            lambda route: route.fulfill(
+                json={
+                    "items": [
+                        {
+                            "identifier": "licensed-film",
+                            "title": "Licensed Film",
+                            "year": 1968,
+                            "media_type": "movies",
+                            "license_url": "https://creativecommons.org/licenses/by/4.0/",
+                            "item_url": "https://archive.org/details/licensed-film",
+                        }
+                    ]
+                }
+            ),
+        )
+        page.route(
+            "**/api/discovery/archive/resolve",
+            lambda route: route.fulfill(
+                json={
+                    "identifier": "licensed-film",
+                    "filename": "licensed-film.mp4",
+                    "title": "Licensed Film",
+                    "media_type": "movies",
+                    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+                    "detail_url": "https://archive.org/download/licensed-film/licensed-film.mp4",
+                }
+            ),
+        )
+        page.route("**/api/downloads", lambda route: route.fulfill(status=200, json={"id": 42, "status": "queued"}))
+        page.goto(base_url, wait_until="networkidle")
+        page.click("#discoverySearchModeBtn")
+        page.click("#archiveSourceBtn")
+        page.fill("#archiveSearchQuery", "licensed film")
+        page.click('#archiveSearchForm button[type="submit"]')
+        page.wait_for_selector(".archive-queue")
+        page.click(".archive-queue")
+        page.wait_for_selector("#queueDialogBackdrop:not(.hidden)")
+        with page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith("/api/downloads")) as response_info:
+            page.click('#queueDialogForm button[type="submit"]')
+        assert response_info.value.status == 200
+        payload = json.loads(response_info.value.request.post_data or "{}")
+        assert payload["source_type"] == "archive"
+        assert payload["source_metadata"]["identifier"] == "licensed-film"
+
+
+@pytest.mark.e2e
 def test_unified_download_composer_enqueues_youtube_link(tmp_path) -> None:
     app = _build_file_search_app(tmp_path)
 

@@ -17,8 +17,15 @@ export const initMovieDiscovery = ({
     movieDiscoveryResults,
     movieDiscoverySourceBtn,
     sdilejPopularSourceBtn,
+    archiveSourceBtn,
     movieDiscoverySourcePanel,
     sdilejPopularSourcePanel,
+    archiveSourcePanel,
+    archiveSearchForm,
+    archiveSearchQuery,
+    archiveMediaType,
+    archiveSearchStatus,
+    archiveSearchResults,
     sdilejPopularFilter,
     sdilejPopularType,
     sdilejPopularSort,
@@ -34,6 +41,75 @@ export const initMovieDiscovery = ({
   let genresLoaded = false;
   let popularItems = [];
   let popularLoaded = false;
+
+  const setArchiveStatus = (message, mode = "neutral") => {
+    if (!archiveSearchStatus) return;
+    archiveSearchStatus.textContent = message || "";
+    archiveSearchStatus.dataset.mode = mode;
+  };
+
+  const renderArchiveResults = (items) => {
+    if (!archiveSearchResults) return;
+    if (!items.length) {
+      archiveSearchResults.innerHTML = `<div class="download-empty">No explicitly licensed media found for this search.</div>`;
+      return;
+    }
+    archiveSearchResults.innerHTML = items.map((item) => `
+      <article class="movie-discovery-card archive-discovery-card">
+        <div class="movie-discovery-poster-fallback">Legal<br />media</div>
+        <div class="movie-discovery-body">
+          <div class="movie-discovery-head"><strong>${esc(item.title || "Untitled item")}</strong><span>${esc(item.year || "n/a")}</span></div>
+          <div class="movie-discovery-meta">
+            ${item.creator ? `<span>${esc(item.creator)}</span>` : ""}
+            <span>${esc(item.media_type === "audio" ? "Audio" : "Video")}</span>
+            <span>${esc(Number(item.downloads || 0).toLocaleString())} downloads</span>
+          </div>
+          ${item.description ? `<p>${esc(truncateText(item.description, 180))}</p>` : ""}
+          <a href="${esc(item.item_url || "#")}" target="_blank" rel="noreferrer">View on Internet Archive</a>
+          <div class="movie-discovery-actions">
+            <button type="button" class="archive-queue btn btn-primary btn-sm" data-identifier="${esc(item.identifier || "")}" data-media-type="${esc(item.media_type || "movies")}">Choose file and add to queue</button>
+          </div>
+        </div>
+      </article>
+    `).join("");
+
+    archiveSearchResults.querySelectorAll(".archive-queue").forEach((button) => {
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        const originalLabel = button.textContent;
+        button.textContent = "Checking license...";
+        const mediaType = button.dataset.mediaType || "movies";
+        const { ok, data } = await api.resolveInternetArchiveItem({
+          identifier: button.dataset.identifier || "",
+          media_type: mediaType,
+        });
+        if (!ok) {
+          setArchiveStatus(data?.error || "This Archive item cannot be queued.", "error");
+          button.textContent = originalLabel;
+          button.disabled = false;
+          return;
+        }
+        await openQueueDialog({
+          intent: "enqueue",
+          detailUrl: data.detail_url,
+          title: data.title || "Internet Archive download",
+          sourceType: "archive",
+          sourceMetadata: {
+            identifier: data.identifier,
+            filename: data.filename,
+            media_type: data.media_type,
+            license_url: data.license_url,
+          },
+          preferredMode: "auto",
+          destinationPreset: mediaType === "audio" ? "music" : "movies",
+          mediaKind: mediaType === "audio" ? "music" : "movie",
+          isKids: false,
+        });
+        button.textContent = originalLabel;
+        button.disabled = false;
+      });
+    });
+  };
 
   const setStatus = (message, mode = "neutral") => {
     if (!movieDiscoveryStatus) return;
@@ -142,12 +218,16 @@ export const initMovieDiscovery = ({
 
   const setDiscoverySource = (source) => {
     const popular = source === "sdilej";
-    movieDiscoverySourceBtn?.classList.toggle("active", !popular);
-    movieDiscoverySourceBtn?.setAttribute("aria-selected", popular ? "false" : "true");
+    const archive = source === "archive";
+    movieDiscoverySourceBtn?.classList.toggle("active", !popular && !archive);
+    movieDiscoverySourceBtn?.setAttribute("aria-selected", !popular && !archive ? "true" : "false");
     sdilejPopularSourceBtn?.classList.toggle("active", popular);
     sdilejPopularSourceBtn?.setAttribute("aria-selected", popular ? "true" : "false");
-    movieDiscoverySourcePanel?.classList.toggle("hidden", popular);
+    archiveSourceBtn?.classList.toggle("active", archive);
+    archiveSourceBtn?.setAttribute("aria-selected", archive ? "true" : "false");
+    movieDiscoverySourcePanel?.classList.toggle("hidden", popular || archive);
     sdilejPopularSourcePanel?.classList.toggle("hidden", !popular);
+    archiveSourcePanel?.classList.toggle("hidden", !archive);
     if (popular) loadPopular();
   };
 
@@ -294,6 +374,27 @@ export const initMovieDiscovery = ({
 
   movieDiscoverySourceBtn?.addEventListener("click", () => setDiscoverySource("movies"));
   sdilejPopularSourceBtn?.addEventListener("click", () => setDiscoverySource("sdilej"));
+  archiveSourceBtn?.addEventListener("click", () => setDiscoverySource("archive"));
+
+  archiveSearchForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const query = archiveSearchQuery?.value.trim() || "";
+    if (!query) return;
+    setArchiveStatus("Searching explicitly licensed Archive media...", "neutral");
+    const { ok, data } = await api.searchInternetArchive({
+      query,
+      mediaType: archiveMediaType?.value || "movies",
+      limit: 12,
+    });
+    if (!ok) {
+      setArchiveStatus(data?.error || "Internet Archive search failed.", "error");
+      archiveSearchResults.innerHTML = `<div class="download-empty">${esc(data?.hint || data?.error || "Search failed.")}</div>`;
+      return;
+    }
+    const items = Array.isArray(data.items) ? data.items : [];
+    renderArchiveResults(items);
+    setArchiveStatus(`Found ${items.length} explicitly licensed items.`, items.length ? "ok" : "warning");
+  });
   sdilejPopularRefreshBtn?.addEventListener("click", () => loadPopular(true));
   [sdilejPopularFilter, sdilejPopularType, sdilejPopularSort].forEach((element) => {
     element?.addEventListener(element === sdilejPopularFilter ? "input" : "change", renderPopular);
