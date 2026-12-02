@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 import os
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from ..diagnostics import error_response
@@ -121,6 +124,16 @@ def _download_error(
         details=details,
         **extra,
     )
+
+
+def _public_download_job(job: dict | None) -> dict | None:
+    if job is None:
+        return None
+    public_job = dict(job)
+    source_metadata = dict(public_job.get("source_metadata") or {})
+    source_metadata.pop("metainfo", None)
+    public_job["source_metadata"] = source_metadata
+    return public_job
 
 
 @router.get("/api/account")
@@ -401,7 +414,9 @@ def api_downloads_list(
     try:
         services = _get_services(request)
         jobs = services.storage.list_download_jobs(limit=limit, status=status)
-        return JSONResponse({"items": jobs, "summary": services.storage.get_download_summary(), "worker_alive": services.worker.is_alive()})
+        return JSONResponse(
+            {"items": [_public_download_job(job) for job in jobs], "summary": services.storage.get_download_summary(), "worker_alive": services.worker.is_alive()}
+        )
     except Exception as exc:  # noqa: BLE001
         return _download_error(
             request,
@@ -538,8 +553,8 @@ def api_media_classify(request: Request, payload: MediaClassificationPayload):
 def api_downloads_enqueue(request: Request, payload: EnqueueDownloadPayload):
     try:
         services = _get_services(request)
-        detail_url = _normalize_detail_url(payload.detail_url)
         source_type = payload.source_type or "sdilej"
+        detail_url = payload.detail_url.strip() if source_type == "torrent" else _normalize_detail_url(payload.detail_url)
         source_metadata = dict(payload.source_metadata or {})
 
         if source_type == "youtube" and "veselerozpravky.sk" in detail_url.lower():
@@ -556,6 +571,16 @@ def api_downloads_enqueue(request: Request, payload: EnqueueDownloadPayload):
             )
             detail_url = archive_download.detail_url
             source_metadata = {**source_metadata, **archive_download.to_dict()}
+
+        if source_type == "torrent":
+            if not payload.legal_confirmed:
+                raise SdilejClientError("Confirm that you have the right to download this torrent before adding it to the queue.")
+            try:
+                metainfo = base64.b64decode(str(source_metadata.get("metainfo") or ""), validate=True)
+            except (binascii.Error, ValueError, TypeError):
+                raise SdilejClientError("The uploaded torrent metadata is invalid.") from None
+            if not metainfo.startswith(b"d"):
+                raise SdilejClientError("The uploaded file is not a valid .torrent file.")
 
         file_id = payload.file_id if payload.file_id is not None else (_extract_file_id(detail_url) if source_type == "sdilej" else None)
         metadata_title = source_metadata.get("title")
@@ -621,7 +646,7 @@ def api_downloads_enqueue(request: Request, payload: EnqueueDownloadPayload):
                     error_code="download_duplicate_active",
                     hint="Open the existing job instead of enqueuing another one.",
                     retryable=False,
-                    duplicate_job=duplicate,
+                    duplicate_job=_public_download_job(duplicate),
                 )
             if status == "done":
                 return _download_error(
@@ -631,12 +656,12 @@ def api_downloads_enqueue(request: Request, payload: EnqueueDownloadPayload):
                     error_code="download_duplicate_done",
                     hint="Use the existing file instead of enqueueing it again.",
                     retryable=False,
-                    duplicate_job=duplicate,
+                    duplicate_job=_public_download_job(duplicate),
                 )
 
         settings = services.storage.get_download_settings()
         effective_chunk_count = payload.chunk_count or settings["default_chunk_count"]
-        effective_preferred_mode = "auto" if source_type in {"youtube", "archive"} else payload.preferred_mode
+        effective_preferred_mode = "auto" if source_type in {"youtube", "archive", "torrent"} else payload.preferred_mode
         destination_subpath = media_plan["destination_subpath"]
         resolved_output_dir = media_plan["resolved_output_dir"]
 
@@ -659,7 +684,7 @@ def api_downloads_enqueue(request: Request, payload: EnqueueDownloadPayload):
             source_saved_file_id=payload.source_saved_file_id,
             delete_saved_on_complete=payload.delete_saved_on_complete,
         )
-        return JSONResponse(job)
+        return JSONResponse(_public_download_job(job))
     except SdilejClientError as exc:
         return _download_error(
             request,
@@ -698,6 +723,68 @@ def api_downloads_enqueue(request: Request, payload: EnqueueDownloadPayload):
             retryable=True,
             details=str(exc),
         )
+
+
+@router.post("/api/downloads/torrent")
+async def api_downloads_enqueue_torrent(
+    request: Request,
+    torrent: UploadFile = File(...),
+    destination_preset: str = Form("auto"),
+    media_kind: str = Form(""),
+    is_kids: str = Form("auto"),
+    series_name: str = Form(""),
+    season_number: str = Form(""),
+    priority: int = Form(0),
+    legal_confirmed: bool = Form(False),
+):
+    """Accept a user-provided torrent for content they are authorized to download."""
+    filename = Path(torrent.filename or "torrent").name
+    if not filename.lower().endswith(".torrent"):
+        return _download_error(
+            request,
+            status_code=400,
+            error="Upload a .torrent file.",
+            error_code="torrent_upload_invalid_file",
+            hint="Choose a valid .torrent file for content you are authorized to download.",
+            retryable=False,
+        )
+    if not legal_confirmed:
+        return _download_error(
+            request,
+            status_code=400,
+            error="Torrent authorization must be confirmed.",
+            error_code="torrent_upload_authorization_required",
+            hint="Confirm that you have the right to download this torrent.",
+            retryable=False,
+        )
+    content = await torrent.read(4_000_001)
+    if not content or len(content) > 4_000_000 or not content.startswith(b"d"):
+        return _download_error(
+            request,
+            status_code=400,
+            error="Torrent file is invalid or too large.",
+            error_code="torrent_upload_invalid_file",
+            hint="Use a valid .torrent file smaller than 4 MB.",
+            retryable=False,
+        )
+    try:
+        parsed_season = int(season_number) if season_number.strip() else None
+    except ValueError:
+        parsed_season = None
+    payload = EnqueueDownloadPayload(
+        detail_url=f"torrent://{hashlib.sha256(content).hexdigest()}",
+        title=Path(filename).stem,
+        source_type="torrent",
+        source_metadata={"metainfo": base64.b64encode(content).decode("ascii"), "torrent_filename": filename},
+        legal_confirmed=True,
+        priority=priority,
+        destination_preset=destination_preset,
+        media_kind=media_kind if media_kind in {"movie", "tv", "music"} else None,
+        is_kids=True if is_kids == "yes" else False if is_kids == "no" else None,
+        series_name=series_name.strip() or None,
+        season_number=parsed_season,
+    )
+    return api_downloads_enqueue(request, payload)
 
 
 @router.post("/api/downloads/{job_id}/classification")
@@ -778,7 +865,7 @@ def api_downloads_update_classification(request: Request, job_id: int, payload: 
                 retryable=False,
             )
         updated = services.storage.get_download_job(job_id)
-        return JSONResponse(updated or {"updated": True, "job_id": job_id})
+        return JSONResponse(_public_download_job(updated) or {"updated": True, "job_id": job_id})
     except Exception as exc:  # noqa: BLE001
         return _download_error(
             request,

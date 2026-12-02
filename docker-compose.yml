@@ -10,6 +10,27 @@ services:
       - DOWNLOAD_DIR=/media
       - TMDB_BEARER_TOKEN=${TMDB_BEARER_TOKEN:-}
       - YOUTUBE_MANAGED_COOKIES_PATH=/config/secrets/youtube-cookies.txt
+      - TRANSMISSION_RPC_URL=http://transmission:9091/transmission/rpc
+      - TRANSMISSION_DOWNLOAD_DIR=/downloads
     volumes:
       - ${SDILEJ_CONFIG_DIR:-./data}:/config
       - ${SDILEJ_MEDIA_DIR:-./downloads}:/media
+    depends_on:
+      - transmission
+  transmission:
+    image: lscr.io/linuxserver/transmission:latest
+    container_name: sdilej-transmission
+    restart: unless-stopped
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Europe/Bratislava}
+      - WHITELIST=
+      - HOST_WHITELIST=
+      - PEERPORT=${TRANSMISSION_PEER_PORT:-51413}
+    volumes:
+      - ${SDILEJ_CONFIG_DIR:-./data}/transmission:/config
+      - ${SDILEJ_MEDIA_DIR:-./downloads}:/downloads
+    ports:
+      - "${TRANSMISSION_PEER_PORT:-51413}:${TRANSMISSION_PEER_PORT:-51413}"
+      - "${TRANSMISSION_PEER_PORT:-51413}:${TRANSMISSION_PEER_PORT:-51413}/udp"

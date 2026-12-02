@@ -31,6 +31,11 @@ export const initDownloads = ({
     downloadForm,
     downloadSourceType,
     downloadDetailUrl,
+    downloadLinkLabel,
+    downloadTorrentFileLabel,
+    downloadTorrentFile,
+    downloadTorrentLegalConfirm,
+    downloadTorrentAuthorized,
     downloadModeLabel,
     downloadMode,
     downloadDestinationPreset,
@@ -215,8 +220,12 @@ export const initDownloads = ({
     }
     downloadDestinationPreview.textContent = "Checking destination...";
     downloadDestinationPreview.dataset.mode = "neutral";
+    const torrentFilename = downloadTorrentFile?.files?.[0]?.name || "";
+    const previewTitle = resolveDownloadSourceType() === "torrent"
+      ? torrentFilename.replace(/\.torrent$/i, "") || "Torrent download"
+      : detailUrl ? detailUrl.split("/").filter(Boolean).pop() || "Manual download" : "Manual download";
     const payload = {
-      title: detailUrl ? detailUrl.split("/").filter(Boolean).pop() || "Manual download" : "Manual download",
+      title: previewTitle,
       ...buildMediaRoutingPayload(),
     };
     try {
@@ -524,21 +533,38 @@ export const initDownloads = ({
   const updateDownloadSourceMode = () => {
     const sourceType = resolveDownloadSourceType();
     const isYoutube = sourceType === "youtube";
+    const isTorrent = sourceType === "torrent";
     if (downloadModeLabel) {
-      downloadModeLabel.classList.toggle("hidden", isYoutube);
+      downloadModeLabel.classList.toggle("hidden", isYoutube || isTorrent);
     }
     if (downloadMode) {
-      downloadMode.disabled = isYoutube;
+      downloadMode.disabled = isYoutube || isTorrent;
     }
     if (downloadChunkCountLabel) {
-      downloadChunkCountLabel.classList.toggle("hidden", isYoutube);
+      downloadChunkCountLabel.classList.toggle("hidden", isYoutube || isTorrent);
     }
     if (downloadChunkCount) {
-      downloadChunkCount.disabled = isYoutube;
+      downloadChunkCount.disabled = isYoutube || isTorrent;
     }
     downloadPlaylistLabel?.classList.toggle("hidden", !isYoutube);
     if (downloadPlaylist) downloadPlaylist.disabled = !isYoutube;
     downloadYoutubeAccessHint?.classList.toggle("hidden", !isYoutube);
+    downloadLinkLabel?.classList.toggle("hidden", isTorrent);
+    if (downloadDetailUrl) {
+      downloadDetailUrl.disabled = isTorrent;
+      downloadDetailUrl.required = !isTorrent;
+    }
+    downloadTorrentFileLabel?.classList.toggle("hidden", !isTorrent);
+    if (downloadTorrentFile) {
+      downloadTorrentFile.disabled = !isTorrent;
+      downloadTorrentFile.required = isTorrent;
+    }
+    downloadTorrentLegalConfirm?.classList.toggle("hidden", !isTorrent);
+    if (downloadTorrentAuthorized) {
+      downloadTorrentAuthorized.disabled = !isTorrent;
+      downloadTorrentAuthorized.required = isTorrent;
+      if (!isTorrent) downloadTorrentAuthorized.checked = false;
+    }
     if (downloadDetailUrl) {
       downloadDetailUrl.placeholder = isYoutube
         ? "https://www.youtube.com/watch?v=... or VeseleRozpravky episode URL"
@@ -646,8 +672,10 @@ export const initDownloads = ({
 
   downloadForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    const sourceType = resolveDownloadSourceType();
+    const torrentFile = downloadTorrentFile?.files?.[0] || null;
     const detailUrl = downloadDetailUrl.value.trim();
-    if (!detailUrl) {
+    if (sourceType !== "torrent" && !detailUrl) {
       setDownloadStatus({
         message: "Detail URL is required.",
         mode: "error",
@@ -657,8 +685,15 @@ export const initDownloads = ({
       });
       return;
     }
+    if (sourceType === "torrent" && !torrentFile) {
+      setDownloadStatus({ message: "Torrent file is required.", mode: "error", details: { hint: "Choose a .torrent file before adding it to the queue." } });
+      return;
+    }
+    if (sourceType === "torrent" && !downloadTorrentAuthorized?.checked) {
+      setDownloadStatus({ message: "Torrent authorization is required.", mode: "warning", details: { hint: "Confirm that you have the right to download this torrent." } });
+      return;
+    }
 
-    const sourceType = resolveDownloadSourceType();
     const routing = buildMediaRoutingPayload();
     const isTv = routing.media_kind === "tv";
     const seasonNumber = Number(downloadSeasonNumber.value || 0);
@@ -684,6 +719,28 @@ export const initDownloads = ({
         mode: "warning",
         details: { hint: "Choose Music, Movies, or Unsorted for a playlist download." },
       });
+      return;
+    }
+
+    if (sourceType === "torrent") {
+      const formData = new FormData();
+      formData.set("torrent", torrentFile);
+      formData.set("destination_preset", routing.destination_preset || "auto");
+      formData.set("media_kind", routing.media_kind || "");
+      formData.set("is_kids", routing.is_kids === true ? "yes" : routing.is_kids === false ? "no" : "auto");
+      formData.set("series_name", routing.series_name || "");
+      formData.set("season_number", routing.season_number ? String(routing.season_number) : "");
+      formData.set("priority", String(Number(downloadPriority.value || 0)));
+      formData.set("legal_confirmed", "true");
+      const result = await api.uploadTorrent(formData);
+      if (!result.ok) {
+        showDownloadError(result.data, "Failed to add torrent.");
+        return;
+      }
+      downloadTorrentFile.value = "";
+      downloadTorrentAuthorized.checked = false;
+      setDownloadStatus(`Queued #${result.data.id}.`, "ok");
+      await refreshDownloads();
       return;
     }
 
@@ -740,10 +797,16 @@ export const initDownloads = ({
       window.setTimeout(updateDownloadDestinationPreview, 0);
     });
   });
+  downloadTorrentFile?.addEventListener("change", () => {
+    window.setTimeout(updateDownloadDestinationPreview, 0);
+  });
   downloadSeriesName?.addEventListener("focus", refreshDownloadSeriesSuggestions);
   downloadSeriesName?.addEventListener("input", refreshDownloadSeriesSuggestions);
 
-  downloadSourceType?.addEventListener("change", updateDownloadSourceMode);
+  downloadSourceType?.addEventListener("change", async () => {
+    updateDownloadSourceMode();
+    await updateDownloadDestinationPreview();
+  });
   openYoutubeSettingsBtn?.addEventListener("click", () => openYoutubeSettings?.());
   updateDownloadSourceMode();
   applyDestinationPresetToDownloadFields();

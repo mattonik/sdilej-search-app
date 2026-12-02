@@ -56,8 +56,9 @@ class EnqueueDownloadPayload(BaseModel):
     detail_url: str
     file_id: int | None = None
     title: str | None = None
-    source_type: Literal["sdilej", "youtube", "archive"] = "sdilej"
+    source_type: Literal["sdilej", "youtube", "archive", "torrent"] = "sdilej"
     source_metadata: dict | None = None
+    legal_confirmed: bool = False
     preferred_mode: Literal["auto", "premium", "free"] = "auto"
     priority: int = Field(default=0, ge=-100, le=100)
     chunk_count: int | None = Field(default=None, ge=1, le=8)

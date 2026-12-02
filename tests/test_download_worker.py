@@ -1,4 +1,5 @@
 from pathlib import Path
+import base64
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -6,6 +7,7 @@ import pytest
 import requests
 
 from app.downloader import DownloadWorker, DownloadCanceledError
+from app.transmission_client import TransmissionTorrent
 
 
 def enqueue(storage, tmp_path, mode="free"):
@@ -122,3 +124,30 @@ def test_archive_job_downloads_validated_direct_media(storage, tmp_path, monkeyp
     result = storage.get_download_job(job["id"])
     assert result["status"] == "done"
     assert (tmp_path / "film.mp4").read_bytes() == b"data"
+
+
+def test_torrent_job_tracks_transmission_completion(storage, tmp_path, monkeypatch):
+    monkeypatch.setenv("DOWNLOAD_DIR", str(tmp_path))
+    storage.enqueue_download_job(
+        detail_url="torrent://fixture",
+        file_id=None,
+        title="Authorized torrent",
+        preferred_mode="auto",
+        source_type="torrent",
+        source_metadata={"metainfo": base64.b64encode(b"d4:infod4:name4:Testee").decode("ascii")},
+        output_dir=str(tmp_path),
+        priority=0,
+    )
+    job = storage.claim_next_download_job()
+    client = Mock()
+    client.add_torrent.return_value = TransmissionTorrent(7, "Authorized torrent", "hash", 0, 0, 0, 0)
+    client.get_torrent.return_value = TransmissionTorrent(7, "Authorized torrent", "hash", 100, 1.0, 0, 6)
+    monkeypatch.setattr("app.downloader.TransmissionClient", lambda: client)
+
+    DownloadWorker(storage)._process_job(job)
+
+    result = storage.get_download_job(job["id"])
+    assert result["status"] == "done"
+    assert result["bytes_total"] == 100
+    assert result["save_path"] == str(tmp_path)
+    client.add_torrent.assert_called_once()

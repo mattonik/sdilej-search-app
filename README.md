@@ -36,7 +36,7 @@ Dockerized web app that proxies and enhances search for `sdilej.cz`.
   - saved picks (upsert by file ID)
   - saved-pick driven download jobs (optional auto-remove save on successful download)
 - Background downloader queue worker:
-  - providers: `sdilej` direct/probed downloads and `youtube` downloads via `yt-dlp`
+  - providers: `sdilej` direct/probed downloads, `youtube` downloads via `yt-dlp`, legal Internet Archive files, and user-provided torrents via Transmission
   - queued/running/done/failed/canceled states
   - progress tracking
   - speed controls: max concurrent jobs, per-job chunk count, global bandwidth cap
@@ -45,6 +45,7 @@ Dockerized web app that proxies and enhances search for `sdilej.cz`.
   - startup recovery: `running` jobs are automatically re-queued after restart/rebuild
   - cancel + retry
   - duplicate protection when queueing by `file_id`/`detail_url`
+  - torrent uploads require an explicit authorization confirmation and are handled by an internal Transmission container
   - media-aware routing for new jobs:
     - `movie` -> `/movies`
     - `tv` -> `/tv/{series}/SNN`
@@ -138,6 +139,10 @@ Optional config:
   - enables movie discovery via TMDB
   - when missing, the discovery UI shows a setup hint instead of failing app startup
   - in Docker Compose, set it in the `.env` file next to `docker-compose.yml`; the compose file forwards it into the container
+- `PUID` / `PGID`
+  - optional host user/group IDs for Transmission file ownership; defaults to `1000`
+- `TRANSMISSION_PEER_PORT`
+  - optional public TCP/UDP peer port; defaults to `51413`
 - `TITLE_METADATA_CACHE_TTL_HOURS`
   - default: `168`
   - controls how long localized title metadata stays fresh before the resolver attempts a synchronous refresh
@@ -179,6 +184,11 @@ docker pull ghcr.io/<owner>/<repo>:latest
 Persistent data is stored via Compose mounts:
 - `/config/app.db` inside container (DB + settings)
 - `/media` inside container (downloaded files + partial `.part` files)
+- `/downloads` inside the Transmission container (the same host media directory)
+
+## Torrent uploads
+
+The Downloads tab accepts a local `.torrent` file for content you are authorized to download. The app sends it to its internal Transmission service and displays its progress in the normal queue. Transmission's web UI is deliberately not published by the default Compose file; only its peer port is exposed. The containers share the same media mount, so destination routing continues to use Movies, TV, Kids, Music, or Unsorted folders.
 
 Host paths are configurable via env vars in `docker-compose.yml`:
 - `SDILEJ_CONFIG_DIR` -> mapped to `/config`
@@ -242,13 +252,15 @@ SDILEJ_MEDIA_DIR=/srv/mergerfs/pool/media
 - `DELETE /api/account` (clear credentials)
 - `GET /api/downloads?limit=200&status=queued`
 - `POST /api/downloads` (enqueue download job)
-  - supports `source_type`: `sdilej` (default) or `youtube`
+  - supports `source_type`: `sdilej` (default), `youtube`, `archive`, or `torrent`
   - supports optional `source_metadata` for catalog/provider context
   - supports `chunk_count` override (1..8)
   - supports `destination_preset`: `auto`, `movies`, `tv`, `kids_movies`, `kids_tv`, `music`, `unsorted`
   - supports optional media routing hints: `media_kind`, `is_kids`, `series_name`, `season_number`, `episode_number`
   - duplicate queue/download protection returns `409` + `duplicate_job`
   - supports `source_saved_file_id` + `delete_saved_on_complete`
+- `POST /api/downloads/torrent` (multipart `.torrent` upload)
+  - requires `legal_confirmed=true`; uses the same destination and TV routing fields as the regular queue endpoint
 - `GET /api/downloads/settings`
 - `POST /api/downloads/settings` (`max_concurrent_jobs`, `default_chunk_count`, `bandwidth_limit_kbps`)
 - `GET /api/downloads/library-paths`

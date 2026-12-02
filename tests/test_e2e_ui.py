@@ -945,6 +945,28 @@ def test_unified_download_composer_enqueues_youtube_link(tmp_path) -> None:
 
 
 @pytest.mark.e2e
+def test_unified_download_composer_uploads_authorized_torrent(tmp_path) -> None:
+    app = _build_file_search_app(tmp_path)
+
+    with run_test_server(app) as base_url, launch_browser() as browser:
+        page = browser.new_page()
+        page.route("**/api/downloads/torrent", lambda route: route.fulfill(status=200, json={"id": 42, "status": "queued"}))
+        page.goto(base_url, wait_until="networkidle")
+        page.click('.workspace-tab[data-tab="downloads"]')
+        page.select_option("#downloadSourceType", "torrent")
+        page.wait_for_selector("#downloadTorrentFileLabel:not(.hidden)")
+        page.set_input_files(
+            "#downloadTorrentFile",
+            {"name": "authorized.torrent", "mimeType": "application/x-bittorrent", "buffer": b"d4:infod4:name4:Testee"},
+        )
+        page.check("#downloadTorrentAuthorized")
+        with page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith("/api/downloads/torrent")) as response_info:
+            page.click('#downloadForm button[type="submit"]')
+        assert response_info.value.status == 200
+        assert "multipart/form-data" in (response_info.value.request.header_value("content-type") or "")
+
+
+@pytest.mark.e2e
 def test_unified_download_composer_tv_destination_uses_local_show_picker(tmp_path) -> None:
     app = _build_file_search_app(tmp_path)
 

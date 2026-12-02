@@ -149,6 +149,11 @@ import { initMovieDiscovery } from "./movie-discovery.js";
       const downloadForm = document.getElementById("downloadForm");
       const downloadSourceType = document.getElementById("downloadSourceType");
       const downloadDetailUrl = document.getElementById("downloadDetailUrl");
+      const downloadLinkLabel = document.getElementById("downloadLinkLabel");
+      const downloadTorrentFileLabel = document.getElementById("downloadTorrentFileLabel");
+      const downloadTorrentFile = document.getElementById("downloadTorrentFile");
+      const downloadTorrentLegalConfirm = document.getElementById("downloadTorrentLegalConfirm");
+      const downloadTorrentAuthorized = document.getElementById("downloadTorrentAuthorized");
       const downloadModeLabel = document.getElementById("downloadModeLabel");
       const downloadMode = document.getElementById("downloadMode");
       const downloadDestinationPreset = document.getElementById("downloadDestinationPreset");
@@ -330,6 +335,11 @@ import { initMovieDiscovery } from "./movie-discovery.js";
           downloadForm,
           downloadSourceType,
           downloadDetailUrl,
+          downloadLinkLabel,
+          downloadTorrentFileLabel,
+          downloadTorrentFile,
+          downloadTorrentLegalConfirm,
+          downloadTorrentAuthorized,
           downloadModeLabel,
           downloadMode,
           downloadDestinationPreset,

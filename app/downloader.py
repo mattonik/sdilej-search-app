@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import binascii
 import logging
 import re
 import threading
@@ -12,6 +13,7 @@ import requests
 
 from .sdilej_client import SdilejClient, SdilejClientError
 from .storage import Storage
+from .transmission_client import TransmissionClient, TransmissionError
 from .youtube_downloader import YoutubeDownloader, YoutubeDownloadError
 
 DEFAULT_DOWNLOAD_DIR = "./downloads"
@@ -118,6 +120,9 @@ class DownloadWorker:
             return
         if source_type == "archive":
             self._process_archive_job(job)
+            return
+        if source_type == "torrent":
+            self._process_torrent_job(job)
             return
 
         preferred_mode = str(job.get("preferred_mode") or "auto")
@@ -563,6 +568,71 @@ class DownloadWorker:
             self.storage.fail_download_job(job_id, error=str(exc), final_url=detail_url, status_code=None)
         except Exception as exc:  # noqa: BLE001
             self.storage.fail_download_job(job_id, error=str(exc), final_url=detail_url, status_code=None)
+
+    def _process_torrent_job(self, job: dict) -> None:
+        job_id = int(job["id"])
+        source_metadata = job.get("source_metadata") if isinstance(job.get("source_metadata"), dict) else {}
+        encoded_metainfo = str(source_metadata.get("metainfo") or "")
+        try:
+            import base64
+
+            metainfo = base64.b64decode(encoded_metainfo, validate=True)
+            output_dir = self._resolve_output_dir(job.get("output_dir"))
+            output_dir.mkdir(parents=True, exist_ok=True)
+            transmission_dir = self._transmission_output_dir(output_dir)
+            client = TransmissionClient()
+            torrent = client.add_torrent(metainfo=metainfo, download_dir=str(transmission_dir))
+            self.storage.set_download_working_path(job_id, f"transmission:{torrent.torrent_id}")
+
+            while True:
+                if self._stop_event.is_set() or self.storage.is_job_canceled(job_id):
+                    client.remove_torrent(
+                        torrent.torrent_id,
+                        delete_local_data=self.storage.should_delete_partial_on_cancel(job_id),
+                    )
+                    raise DownloadCanceledError("Torrent job canceled.")
+                torrent = client.get_torrent(torrent.torrent_id)
+                if torrent.error:
+                    raise TransmissionError(torrent.error)
+                bytes_total = torrent.total_size or None
+                bytes_downloaded = int((bytes_total or 0) * min(max(torrent.percent_done, 0.0), 1.0))
+                self.storage.update_download_progress(
+                    job_id,
+                    bytes_downloaded=bytes_downloaded,
+                    bytes_total=bytes_total,
+                    speed_bps=torrent.rate_download or None,
+                    final_url=str(job.get("detail_url")),
+                )
+                # Transmission's seeding status means all requested data is present locally.
+                if torrent.status == 6 or torrent.percent_done >= 1:
+                    self.storage.complete_download_job(
+                        job_id,
+                        save_path=str(output_dir),
+                        final_url=str(job.get("detail_url")),
+                        bytes_total=bytes_total or bytes_downloaded,
+                        status_code=None,
+                    )
+                    self._run_post_complete_actions(job_id)
+                    return
+                self._stop_event.wait(self.poll_seconds)
+        except DownloadCanceledError as exc:
+            self.storage.fail_download_job(
+                job_id,
+                error=str(exc),
+                final_url=str(job.get("detail_url")),
+                status_code=None,
+                clear_working_path=self.storage.should_delete_partial_on_cancel(job_id),
+            )
+        except (TransmissionError, binascii.Error, ValueError) as exc:
+            self.storage.fail_download_job(job_id, error=str(exc), final_url=str(job.get("detail_url")), status_code=None)
+
+    def _transmission_output_dir(self, output_dir: Path) -> Path:
+        app_root = self._resolve_output_dir(None)
+        transmission_root = Path(os.getenv("TRANSMISSION_DOWNLOAD_DIR", "/downloads")).expanduser()
+        try:
+            return transmission_root / output_dir.resolve().relative_to(app_root.resolve())
+        except ValueError as exc:
+            raise TransmissionError("Torrent destination must stay inside DOWNLOAD_DIR.") from exc
 
     def _pick_download_url(self, preferred_mode: str, fast_url: str | None, slow_url: str | None) -> str | None:
         if preferred_mode == "premium":

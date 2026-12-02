@@ -386,6 +386,31 @@ def test_search_filters_resolution_size_and_tv_episodes(app_factory) -> None:
     assert [item["file_id"] for item in response.json()["results"]] == [4]
 
 
+def test_torrent_upload_requires_authorization_and_queues_authorized_file(app_factory) -> None:
+    app = app_factory()
+    torrent_bytes = b"d4:infod4:name4:Testee"
+
+    with TestClient(app) as client:
+        denied = client.post(
+            "/api/downloads/torrent",
+            files={"torrent": ("fixture.torrent", torrent_bytes, "application/x-bittorrent")},
+            data={"destination_preset": "unsorted"},
+        )
+        queued = client.post(
+            "/api/downloads/torrent",
+            files={"torrent": ("fixture.torrent", torrent_bytes, "application/x-bittorrent")},
+            data={"destination_preset": "unsorted", "legal_confirmed": "true"},
+        )
+        listed = client.get("/api/downloads")
+
+    assert denied.status_code == 400
+    assert denied.json()["error_code"] == "torrent_upload_authorization_required"
+    assert queued.status_code == 200
+    assert queued.json()["source_type"] == "torrent"
+    assert queued.json()["source_metadata"]["torrent_filename"] == "fixture.torrent"
+    assert "metainfo" not in listed.json()["items"][0]["source_metadata"]
+
+
 @responses.activate
 def test_movie_info_link_endpoint_returns_not_found_for_unmatched_titles(storage) -> None:
     responses.get(

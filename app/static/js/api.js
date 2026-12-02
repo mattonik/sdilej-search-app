@@ -157,6 +157,12 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+  uploadTorrent(formData) {
+    return jsonRequest("/api/downloads/torrent", {
+      method: "POST",
+      body: formData,
+    });
+  },
   classifyMedia(payload) {
     return jsonRequest("/api/media/classify", {
       method: "POST",

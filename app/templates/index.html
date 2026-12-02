@@ -47,7 +47,7 @@
         <section class="download-add-section">
           <div class="download-section-heading">
             <h3>New download</h3>
-            <p>Paste a Sdilej or YouTube link, choose its library destination, and add it to the queue.</p>
+            <p>Paste a source link or upload a permitted torrent, choose its library destination, and add it to the queue.</p>
           </div>
 
           <form id="downloadForm" class="download-form">
@@ -57,10 +57,11 @@
                 <option value="auto" selected>Auto detect from link</option>
                 <option value="sdilej">Sdilej</option>
                 <option value="youtube">YouTube</option>
+                <option value="torrent">Torrent file</option>
               </select>
             </label>
 
-            <label>
+            <label id="downloadLinkLabel">
               Link
               <input
                 id="downloadDetailUrl"
@@ -69,6 +70,11 @@
                 autocomplete="off"
                 required
               />
+            </label>
+
+            <label id="downloadTorrentFileLabel" class="hidden">
+              Torrent file
+              <input id="downloadTorrentFile" type="file" accept=".torrent,application/x-bittorrent" disabled />
             </label>
 
             <label>
@@ -105,6 +111,11 @@
               <span>Private or age-restricted videos may require YouTube cookies.</span>
               <button type="button" id="openYoutubeSettingsBtn" class="btn btn-secondary btn-sm">Configure YouTube access</button>
             </div>
+
+            <label id="downloadTorrentLegalConfirm" class="checkbox-field hidden">
+              Authorization
+              <span><input id="downloadTorrentAuthorized" type="checkbox" disabled /> I have the right to download this torrent.</span>
+            </label>
 
             <div id="downloadDestinationPreview" class="destination-preview">Destination will be detected after you paste a URL.</div>
 
