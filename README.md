@@ -190,6 +190,16 @@ Persistent data is stored via Compose mounts:
 
 The Downloads tab accepts a local `.torrent` file for content you are authorized to download. The app sends it to its internal Transmission service and displays its progress in the normal queue. Transmission's web UI is deliberately not published by the default Compose file; only its peer port is exposed. The containers share the same media mount, so destination routing continues to use Movies, TV, Kids, Music, or Unsorted folders.
 
+Torrent uploads require the complete, current `docker-compose.yml`, not a standalone `web` container. After updating the project on a server, apply both services with:
+
+```bash
+docker compose pull
+docker compose up -d --remove-orphans
+docker compose ps
+```
+
+The final command must show both `web` and `transmission` running. If the app reports that the `transmission` hostname cannot be resolved, the web container was started without its companion service or from a different Compose project/network.
+
 Host paths are configurable via env vars in `docker-compose.yml`:
 - `SDILEJ_CONFIG_DIR` -> mapped to `/config`
 - `SDILEJ_MEDIA_DIR` -> mapped to `/media`

@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import responses
 from fastapi.testclient import TestClient
+from unittest.mock import patch
 
 from app.main import create_app
 from app.models import TitleMetadata
 from app.routes.discovery import _parse_size_bytes, _score_candidate
 from app.sdilej_client import SdilejClientError
 from app.storage import Storage
+from app.transmission_client import TransmissionError
 from app.title_metadata import CZDB_DETAIL_URL, CZDB_SEARCH_URL
 from app.tmdb_client import TMDB_BASE_URL, TmdbClient
 from app.tvmaze_client import TVMAZE_BASE_URL
@@ -76,7 +78,7 @@ def test_movie_info_link_endpoint_prefers_csfd_and_strips_release_noise(
     )
     app = create_app(storage_instance=storage, start_workers=False)
 
-    with TestClient(app) as client:
+    with patch("app.routes.downloads.TransmissionClient.ping") as ping, TestClient(app) as client:
         response = client.post(
             "/api/movie/info-link",
             json={
@@ -390,7 +392,7 @@ def test_torrent_upload_requires_authorization_and_queues_authorized_file(app_fa
     app = app_factory()
     torrent_bytes = b"d4:infod4:name4:Testee"
 
-    with TestClient(app) as client:
+    with patch("app.routes.downloads.TransmissionClient.ping") as ping, TestClient(app) as client:
         denied = client.post(
             "/api/downloads/torrent",
             files={"torrent": ("fixture.torrent", torrent_bytes, "application/x-bittorrent")},
@@ -406,9 +408,27 @@ def test_torrent_upload_requires_authorization_and_queues_authorized_file(app_fa
     assert denied.status_code == 400
     assert denied.json()["error_code"] == "torrent_upload_authorization_required"
     assert queued.status_code == 200
+    ping.assert_called_once()
     assert queued.json()["source_type"] == "torrent"
     assert queued.json()["source_metadata"]["torrent_filename"] == "fixture.torrent"
     assert "metainfo" not in listed.json()["items"][0]["source_metadata"]
+
+
+def test_torrent_upload_does_not_queue_when_transmission_is_unavailable(app_factory) -> None:
+    app = app_factory()
+    torrent_bytes = b"d4:infod4:name4:Testee"
+
+    with patch("app.routes.downloads.TransmissionClient.ping", side_effect=TransmissionError("Transmission is unavailable")), TestClient(app) as client:
+        response = client.post(
+            "/api/downloads/torrent",
+            files={"torrent": ("fixture.torrent", torrent_bytes, "application/x-bittorrent")},
+            data={"destination_preset": "unsorted", "legal_confirmed": "true"},
+        )
+        listed = client.get("/api/downloads")
+
+    assert response.status_code == 503
+    assert response.json()["error_code"] == "torrent_client_unavailable"
+    assert listed.json()["items"] == []
 
 
 @responses.activate

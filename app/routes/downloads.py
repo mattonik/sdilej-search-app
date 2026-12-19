@@ -33,6 +33,7 @@ from ..services import get_services as _get_services
 from ..sdilej_client import SdilejClient, SdilejClientError
 from ..kids_catalog import KidsCatalogError, VeseleRozpravkyClient
 from ..internet_archive import InternetArchiveClient, InternetArchiveError
+from ..transmission_client import TransmissionClient, TransmissionError
 from ..youtube_downloader import YoutubeDownloadError, YoutubeDownloader, validate_youtube_cookies
 
 router = APIRouter()
@@ -766,6 +767,20 @@ async def api_downloads_enqueue_torrent(
             error_code="torrent_upload_invalid_file",
             hint="Use a valid .torrent file smaller than 4 MB.",
             retryable=False,
+        )
+    try:
+        # Avoid queueing a job that cannot start because the companion
+        # Transmission service was not deployed alongside the web container.
+        TransmissionClient().ping()
+    except TransmissionError as exc:
+        return _download_error(
+            request,
+            status_code=503,
+            error="Torrent client is unavailable.",
+            error_code="torrent_client_unavailable",
+            hint="Start the updated Docker Compose stack, including the transmission service, then retry.",
+            retryable=True,
+            details=str(exc),
         )
     try:
         parsed_season = int(season_number) if season_number.strip() else None

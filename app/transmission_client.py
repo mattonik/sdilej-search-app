@@ -70,6 +70,10 @@ class TransmissionClient:
             status=0,
         )
 
+    def ping(self) -> None:
+        """Verify that the configured Transmission RPC endpoint is usable."""
+        self._rpc("session-get", {})
+
     def get_torrent(self, torrent_id: int) -> TransmissionTorrent:
         payload = self._rpc(
             "torrent-get",
@@ -121,8 +125,19 @@ class TransmissionClient:
             response.raise_for_status()
             payload = response.json()
         except (requests.RequestException, ValueError) as exc:
-            raise TransmissionError(f"Transmission RPC is unavailable: {exc}") from exc
+            raise TransmissionError(self._unavailable_message(exc)) from exc
         if not isinstance(payload, dict) or payload.get("result") != "success":
             raise TransmissionError(str(payload.get("result") if isinstance(payload, dict) else "Invalid Transmission RPC response."))
         arguments = payload.get("arguments")
         return arguments if isinstance(arguments, dict) else {}
+
+    def _unavailable_message(self, exc: Exception) -> str:
+        detail = str(exc)
+        # The default hostname exists only when web and Transmission are
+        # started by the same Compose project.
+        if "Failed to resolve 'transmission'" in detail or "NameResolutionError" in detail:
+            return (
+                "Transmission service is not available in this Docker network. "
+                "Deploy the updated Compose stack and run `docker compose up -d --remove-orphans`."
+            )
+        return f"Transmission RPC is unavailable: {detail}"
