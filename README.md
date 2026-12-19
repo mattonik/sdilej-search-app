@@ -193,8 +193,8 @@ The Downloads tab accepts a local `.torrent` file for content you are authorized
 Torrent uploads require the complete, current `docker-compose.yml`, not a standalone `web` container. After updating the project on a server, apply both services with:
 
 ```bash
-docker compose pull
-docker compose up -d --remove-orphans
+git pull
+docker compose up -d --build --remove-orphans
 docker compose ps
 ```
 
