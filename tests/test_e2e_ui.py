@@ -945,7 +945,7 @@ def test_unified_download_composer_enqueues_youtube_link(tmp_path) -> None:
 
 
 @pytest.mark.e2e
-def test_unified_download_composer_uploads_authorized_torrent(tmp_path) -> None:
+def test_unified_download_composer_uploads_torrent_without_confirmation(tmp_path) -> None:
     app = _build_file_search_app(tmp_path)
 
     with run_test_server(app) as base_url, launch_browser() as browser:
@@ -957,13 +957,31 @@ def test_unified_download_composer_uploads_authorized_torrent(tmp_path) -> None:
         page.wait_for_selector("#downloadTorrentFileLabel:not(.hidden)")
         page.set_input_files(
             "#downloadTorrentFile",
-            {"name": "authorized.torrent", "mimeType": "application/x-bittorrent", "buffer": b"d4:infod4:name4:Testee"},
+            {"name": "sample.torrent", "mimeType": "application/x-bittorrent", "buffer": b"d4:infod4:name4:Testee"},
         )
-        page.check("#downloadTorrentAuthorized")
         with page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith("/api/downloads/torrent")) as response_info:
             page.click('#downloadForm button[type="submit"]')
         assert response_info.value.status == 200
         assert "multipart/form-data" in (response_info.value.request.header_value("content-type") or "")
+
+
+@pytest.mark.e2e
+def test_unified_download_composer_queues_magnet_link(tmp_path) -> None:
+    app = _build_file_search_app(tmp_path)
+    magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Sample"
+
+    with run_test_server(app) as base_url, launch_browser() as browser:
+        page = browser.new_page()
+        page.route("**/api/downloads", lambda route: route.fulfill(status=200, json={"id": 43, "status": "queued", "title": "Magnet download"}))
+        page.goto(base_url, wait_until="networkidle")
+        page.click('.workspace-tab[data-tab="downloads"]')
+        page.select_option("#downloadSourceType", "torrent_magnet")
+        page.fill("#downloadDetailUrl", magnet)
+        with page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith("/api/downloads")) as response_info:
+            page.click('#downloadForm button[type="submit"]')
+        assert response_info.value.status == 200
+        assert '"source_type":"torrent"' in (response_info.value.request.post_data or "")
+        assert '"magnet_uri":"magnet:' in (response_info.value.request.post_data or "")
 
 
 @pytest.mark.e2e

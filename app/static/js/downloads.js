@@ -34,8 +34,6 @@ export const initDownloads = ({
     downloadLinkLabel,
     downloadTorrentFileLabel,
     downloadTorrentFile,
-    downloadTorrentLegalConfirm,
-    downloadTorrentAuthorized,
     downloadModeLabel,
     downloadMode,
     downloadDestinationPreset,
@@ -533,7 +531,9 @@ export const initDownloads = ({
   const updateDownloadSourceMode = () => {
     const sourceType = resolveDownloadSourceType();
     const isYoutube = sourceType === "youtube";
-    const isTorrent = sourceType === "torrent";
+    const isTorrentFile = sourceType === "torrent";
+    const isTorrentMagnet = sourceType === "torrent_magnet";
+    const isTorrent = isTorrentFile || isTorrentMagnet;
     if (downloadModeLabel) {
       downloadModeLabel.classList.toggle("hidden", isYoutube || isTorrent);
     }
@@ -549,25 +549,21 @@ export const initDownloads = ({
     downloadPlaylistLabel?.classList.toggle("hidden", !isYoutube);
     if (downloadPlaylist) downloadPlaylist.disabled = !isYoutube;
     downloadYoutubeAccessHint?.classList.toggle("hidden", !isYoutube);
-    downloadLinkLabel?.classList.toggle("hidden", isTorrent);
+    downloadLinkLabel?.classList.toggle("hidden", isTorrentFile);
     if (downloadDetailUrl) {
-      downloadDetailUrl.disabled = isTorrent;
-      downloadDetailUrl.required = !isTorrent;
+      downloadDetailUrl.disabled = isTorrentFile;
+      downloadDetailUrl.required = !isTorrentFile;
     }
-    downloadTorrentFileLabel?.classList.toggle("hidden", !isTorrent);
+    downloadTorrentFileLabel?.classList.toggle("hidden", !isTorrentFile);
     if (downloadTorrentFile) {
-      downloadTorrentFile.disabled = !isTorrent;
-      downloadTorrentFile.required = isTorrent;
-    }
-    downloadTorrentLegalConfirm?.classList.toggle("hidden", !isTorrent);
-    if (downloadTorrentAuthorized) {
-      downloadTorrentAuthorized.disabled = !isTorrent;
-      downloadTorrentAuthorized.required = isTorrent;
-      if (!isTorrent) downloadTorrentAuthorized.checked = false;
+      downloadTorrentFile.disabled = !isTorrentFile;
+      downloadTorrentFile.required = isTorrentFile;
     }
     if (downloadDetailUrl) {
       downloadDetailUrl.placeholder = isYoutube
         ? "https://www.youtube.com/watch?v=... or VeseleRozpravky episode URL"
+        : isTorrentMagnet
+          ? "magnet:?xt=urn:btih:..."
         : "https://sdilej.cz/... or https://youtube.com/...";
     }
   };
@@ -673,9 +669,12 @@ export const initDownloads = ({
   downloadForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const sourceType = resolveDownloadSourceType();
+    const isTorrentFile = sourceType === "torrent";
+    const isTorrentMagnet = sourceType === "torrent_magnet";
+    const isTorrent = isTorrentFile || isTorrentMagnet;
     const torrentFile = downloadTorrentFile?.files?.[0] || null;
     const detailUrl = downloadDetailUrl.value.trim();
-    if (sourceType !== "torrent" && !detailUrl) {
+    if (!isTorrentFile && !detailUrl) {
       setDownloadStatus({
         message: "Detail URL is required.",
         mode: "error",
@@ -685,15 +684,10 @@ export const initDownloads = ({
       });
       return;
     }
-    if (sourceType === "torrent" && !torrentFile) {
+    if (isTorrentFile && !torrentFile) {
       setDownloadStatus({ message: "Torrent file is required.", mode: "error", details: { hint: "Choose a .torrent file before adding it to the queue." } });
       return;
     }
-    if (sourceType === "torrent" && !downloadTorrentAuthorized?.checked) {
-      setDownloadStatus({ message: "Torrent authorization is required.", mode: "warning", details: { hint: "Confirm that you have the right to download this torrent." } });
-      return;
-    }
-
     const routing = buildMediaRoutingPayload();
     const isTv = routing.media_kind === "tv";
     const seasonNumber = Number(downloadSeasonNumber.value || 0);
@@ -722,7 +716,7 @@ export const initDownloads = ({
       return;
     }
 
-    if (sourceType === "torrent") {
+    if (isTorrentFile) {
       const formData = new FormData();
       formData.set("torrent", torrentFile);
       formData.set("destination_preset", routing.destination_preset || "auto");
@@ -731,14 +725,12 @@ export const initDownloads = ({
       formData.set("series_name", routing.series_name || "");
       formData.set("season_number", routing.season_number ? String(routing.season_number) : "");
       formData.set("priority", String(Number(downloadPriority.value || 0)));
-      formData.set("legal_confirmed", "true");
       const result = await api.uploadTorrent(formData);
       if (!result.ok) {
         showDownloadError(result.data, "Failed to add torrent.");
         return;
       }
       downloadTorrentFile.value = "";
-      downloadTorrentAuthorized.checked = false;
       setDownloadStatus(`Queued #${result.data.id}.`, "ok");
       await refreshDownloads();
       return;
@@ -746,11 +738,12 @@ export const initDownloads = ({
 
     const payload = {
       detail_url: detailUrl,
-      ...(sourceType === "youtube" ? { title: "YouTube video" } : {}),
-      source_type: sourceType,
-      preferred_mode: sourceType === "youtube" ? "auto" : (downloadMode.value || "premium"),
+      ...(sourceType === "youtube" ? { title: "YouTube video" } : isTorrentMagnet ? { title: "Magnet download" } : {}),
+      source_type: isTorrentMagnet ? "torrent" : sourceType,
+      preferred_mode: sourceType === "youtube" || isTorrentMagnet ? "auto" : (downloadMode.value || "premium"),
       chunk_count: Number(downloadChunkCount.value || 1),
       priority: Number(downloadPriority.value || 0),
+      ...(isTorrentMagnet ? { source_metadata: { magnet_uri: detailUrl } } : {}),
       ...routing,
     };
     if (sourceType === "youtube") {

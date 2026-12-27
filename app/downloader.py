@@ -581,7 +581,12 @@ class DownloadWorker:
             output_dir.mkdir(parents=True, exist_ok=True)
             transmission_dir = self._transmission_output_dir(output_dir)
             client = TransmissionClient()
-            torrent = client.add_torrent(metainfo=metainfo, download_dir=str(transmission_dir))
+            magnet_uri = str(source_metadata.get("magnet_uri") or "").strip()
+            torrent = (
+                client.add_magnet(magnet_uri=magnet_uri, download_dir=str(transmission_dir))
+                if magnet_uri
+                else client.add_torrent(metainfo=metainfo, download_dir=str(transmission_dir))
+            )
             self.storage.set_download_working_path(job_id, f"transmission:{torrent.torrent_id}")
 
             while True:

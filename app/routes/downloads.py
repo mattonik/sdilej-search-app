@@ -6,6 +6,7 @@ import hashlib
 import os
 import tempfile
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
@@ -37,6 +38,14 @@ from ..transmission_client import TransmissionClient, TransmissionError
 from ..youtube_downloader import YoutubeDownloadError, YoutubeDownloader, validate_youtube_cookies
 
 router = APIRouter()
+
+
+def _is_valid_magnet_uri(value: str) -> bool:
+    """Accept only standard BitTorrent magnet links with an info-hash."""
+    parsed = urlparse(value)
+    if parsed.scheme.lower() != "magnet":
+        return False
+    return any(item.lower().startswith("urn:btih:") for item in parse_qs(parsed.query).get("xt", []))
 
 
 @router.post("/api/discovery/archive/resolve")
@@ -574,14 +583,18 @@ def api_downloads_enqueue(request: Request, payload: EnqueueDownloadPayload):
             source_metadata = {**source_metadata, **archive_download.to_dict()}
 
         if source_type == "torrent":
-            if not payload.legal_confirmed:
-                raise SdilejClientError("Confirm that you have the right to download this torrent before adding it to the queue.")
-            try:
-                metainfo = base64.b64decode(str(source_metadata.get("metainfo") or ""), validate=True)
-            except (binascii.Error, ValueError, TypeError):
-                raise SdilejClientError("The uploaded torrent metadata is invalid.") from None
-            if not metainfo.startswith(b"d"):
-                raise SdilejClientError("The uploaded file is not a valid .torrent file.")
+            magnet_uri = str(source_metadata.get("magnet_uri") or "").strip()
+            if magnet_uri:
+                if detail_url != magnet_uri or not _is_valid_magnet_uri(magnet_uri):
+                    raise SdilejClientError("The magnet link is invalid.")
+            else:
+                try:
+                    metainfo = base64.b64decode(str(source_metadata.get("metainfo") or ""), validate=True)
+                except (binascii.Error, ValueError, TypeError):
+                    raise SdilejClientError("The uploaded torrent metadata is invalid.") from None
+                if not metainfo.startswith(b"d"):
+                    raise SdilejClientError("The uploaded file is not a valid .torrent file.")
+            TransmissionClient().ping()
 
         file_id = payload.file_id if payload.file_id is not None else (_extract_file_id(detail_url) if source_type == "sdilej" else None)
         metadata_title = source_metadata.get("title")
@@ -714,6 +727,16 @@ def api_downloads_enqueue(request: Request, payload: EnqueueDownloadPayload):
             retryable=False,
             details=str(exc),
         )
+    except TransmissionError as exc:
+        return _download_error(
+            request,
+            status_code=503,
+            error="Torrent client is unavailable.",
+            error_code="torrent_client_unavailable",
+            hint="Start the updated Docker Compose stack, including the transmission service, then retry.",
+            retryable=True,
+            details=str(exc),
+        )
     except Exception as exc:  # noqa: BLE001
         return _download_error(
             request,
@@ -736,9 +759,8 @@ async def api_downloads_enqueue_torrent(
     series_name: str = Form(""),
     season_number: str = Form(""),
     priority: int = Form(0),
-    legal_confirmed: bool = Form(False),
 ):
-    """Accept a user-provided torrent for content they are authorized to download."""
+    """Accept a user-provided torrent file."""
     filename = Path(torrent.filename or "torrent").name
     if not filename.lower().endswith(".torrent"):
         return _download_error(
@@ -747,15 +769,6 @@ async def api_downloads_enqueue_torrent(
             error="Upload a .torrent file.",
             error_code="torrent_upload_invalid_file",
             hint="Choose a valid .torrent file for content you are authorized to download.",
-            retryable=False,
-        )
-    if not legal_confirmed:
-        return _download_error(
-            request,
-            status_code=400,
-            error="Torrent authorization must be confirmed.",
-            error_code="torrent_upload_authorization_required",
-            hint="Confirm that you have the right to download this torrent.",
             retryable=False,
         )
     content = await torrent.read(4_000_001)
@@ -769,20 +782,6 @@ async def api_downloads_enqueue_torrent(
             retryable=False,
         )
     try:
-        # Avoid queueing a job that cannot start because the companion
-        # Transmission service was not deployed alongside the web container.
-        TransmissionClient().ping()
-    except TransmissionError as exc:
-        return _download_error(
-            request,
-            status_code=503,
-            error="Torrent client is unavailable.",
-            error_code="torrent_client_unavailable",
-            hint="Start the updated Docker Compose stack, including the transmission service, then retry.",
-            retryable=True,
-            details=str(exc),
-        )
-    try:
         parsed_season = int(season_number) if season_number.strip() else None
     except ValueError:
         parsed_season = None
@@ -791,7 +790,6 @@ async def api_downloads_enqueue_torrent(
         title=Path(filename).stem,
         source_type="torrent",
         source_metadata={"metainfo": base64.b64encode(content).decode("ascii"), "torrent_filename": filename},
-        legal_confirmed=True,
         priority=priority,
         destination_preset=destination_preset,
         media_kind=media_kind if media_kind in {"movie", "tv", "music"} else None,

@@ -388,25 +388,18 @@ def test_search_filters_resolution_size_and_tv_episodes(app_factory) -> None:
     assert [item["file_id"] for item in response.json()["results"]] == [4]
 
 
-def test_torrent_upload_requires_authorization_and_queues_authorized_file(app_factory) -> None:
+def test_torrent_upload_queues_file_without_repeated_confirmation(app_factory) -> None:
     app = app_factory()
     torrent_bytes = b"d4:infod4:name4:Testee"
 
     with patch("app.routes.downloads.TransmissionClient.ping") as ping, TestClient(app) as client:
-        denied = client.post(
+        queued = client.post(
             "/api/downloads/torrent",
             files={"torrent": ("fixture.torrent", torrent_bytes, "application/x-bittorrent")},
             data={"destination_preset": "unsorted"},
         )
-        queued = client.post(
-            "/api/downloads/torrent",
-            files={"torrent": ("fixture.torrent", torrent_bytes, "application/x-bittorrent")},
-            data={"destination_preset": "unsorted", "legal_confirmed": "true"},
-        )
         listed = client.get("/api/downloads")
 
-    assert denied.status_code == 400
-    assert denied.json()["error_code"] == "torrent_upload_authorization_required"
     assert queued.status_code == 200
     ping.assert_called_once()
     assert queued.json()["source_type"] == "torrent"
@@ -422,13 +415,53 @@ def test_torrent_upload_does_not_queue_when_transmission_is_unavailable(app_fact
         response = client.post(
             "/api/downloads/torrent",
             files={"torrent": ("fixture.torrent", torrent_bytes, "application/x-bittorrent")},
-            data={"destination_preset": "unsorted", "legal_confirmed": "true"},
+            data={"destination_preset": "unsorted"},
         )
         listed = client.get("/api/downloads")
 
     assert response.status_code == 503
     assert response.json()["error_code"] == "torrent_client_unavailable"
     assert listed.json()["items"] == []
+
+
+def test_magnet_link_queues_as_torrent(app_factory) -> None:
+    app = app_factory()
+    magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Legal+media"
+
+    with patch("app.routes.downloads.TransmissionClient.ping") as ping, TestClient(app) as client:
+        response = client.post(
+            "/api/downloads",
+            json={
+                "detail_url": magnet,
+                "title": "Legal media",
+                "source_type": "torrent",
+                "source_metadata": {"magnet_uri": magnet},
+                "destination_preset": "unsorted",
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json()["source_type"] == "torrent"
+    assert response.json()["detail_url"] == magnet
+    ping.assert_called_once()
+
+
+def test_magnet_link_requires_bittorrent_info_hash(app_factory) -> None:
+    app = app_factory()
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/downloads",
+            json={
+                "detail_url": "magnet:?dn=Not+a+torrent",
+                "source_type": "torrent",
+                "source_metadata": {"magnet_uri": "magnet:?dn=Not+a+torrent"},
+                "destination_preset": "unsorted",
+            },
+        )
+
+    assert response.status_code == 400
+    assert "magnet link is invalid" in response.json()["error"]
 
 
 @responses.activate

@@ -151,3 +151,30 @@ def test_torrent_job_tracks_transmission_completion(storage, tmp_path, monkeypat
     assert result["bytes_total"] == 100
     assert result["save_path"] == str(tmp_path)
     client.add_torrent.assert_called_once()
+
+
+def test_magnet_job_tracks_transmission_completion(storage, tmp_path, monkeypatch):
+    monkeypatch.setenv("DOWNLOAD_DIR", str(tmp_path))
+    magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
+    storage.enqueue_download_job(
+        detail_url=magnet,
+        file_id=None,
+        title="Authorized magnet",
+        preferred_mode="auto",
+        source_type="torrent",
+        source_metadata={"magnet_uri": magnet},
+        output_dir=str(tmp_path),
+        priority=0,
+    )
+    job = storage.claim_next_download_job()
+    client = Mock()
+    client.add_magnet.return_value = TransmissionTorrent(8, "Authorized magnet", "hash", 0, 0, 0, 0)
+    client.get_torrent.return_value = TransmissionTorrent(8, "Authorized magnet", "hash", 100, 1.0, 0, 6)
+    monkeypatch.setattr("app.downloader.TransmissionClient", lambda: client)
+
+    DownloadWorker(storage)._process_job(job)
+
+    result = storage.get_download_job(job["id"])
+    assert result["status"] == "done"
+    client.add_magnet.assert_called_once()
+    client.add_torrent.assert_not_called()

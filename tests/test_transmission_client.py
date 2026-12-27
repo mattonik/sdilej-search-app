@@ -21,6 +21,22 @@ def test_transmission_client_retries_with_session_id_and_adds_torrent() -> None:
     assert responses.calls[1].request.headers["X-Transmission-Session-Id"] == "session-1"
 
 
+@responses.activate
+def test_transmission_client_adds_magnet_link() -> None:
+    responses.post(DEFAULT_RPC_URL, status=409, headers={"X-Transmission-Session-Id": "session-1"})
+    responses.post(
+        DEFAULT_RPC_URL,
+        json={"result": "success", "arguments": {"torrent-added": {"id": 8, "name": "Legal media", "hashString": "abc"}}},
+    )
+
+    magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Legal+media"
+    torrent = TransmissionClient().add_magnet(magnet_uri=magnet, download_dir="/downloads/movies")
+
+    assert torrent.torrent_id == 8
+    assert responses.calls[1].request.body is not None
+    assert '"filename": "magnet:?xt=urn:btih:' in responses.calls[1].request.body.decode("utf-8")
+
+
 def test_transmission_client_explains_missing_compose_service() -> None:
     client = TransmissionClient()
 

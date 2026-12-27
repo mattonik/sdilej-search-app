@@ -188,7 +188,7 @@ Persistent data is stored via Compose mounts:
 
 ## Torrent uploads
 
-The Downloads tab accepts a local `.torrent` file for content you are authorized to download. The app sends it to its internal Transmission service and displays its progress in the normal queue. Transmission's web UI is deliberately not published by the default Compose file; only its peer port is exposed. The containers share the same media mount, so destination routing continues to use Movies, TV, Kids, Music, or Unsorted folders.
+The Downloads tab accepts local `.torrent` files and BitTorrent magnet links. The app sends them to its internal Transmission service and displays their progress in the normal queue. Transmission's web UI is deliberately not published by the default Compose file; only its peer port is exposed. The containers share the same media mount, so destination routing continues to use Movies, TV, Kids, Music, or Unsorted folders.
 
 Torrent uploads require the complete, current `docker-compose.yml`, not a standalone `web` container. After updating the project on a server, apply both services with:
 
@@ -270,7 +270,8 @@ SDILEJ_MEDIA_DIR=/srv/mergerfs/pool/media
   - duplicate queue/download protection returns `409` + `duplicate_job`
   - supports `source_saved_file_id` + `delete_saved_on_complete`
 - `POST /api/downloads/torrent` (multipart `.torrent` upload)
-  - requires `legal_confirmed=true`; uses the same destination and TV routing fields as the regular queue endpoint
+  - uses the same destination and TV routing fields as the regular queue endpoint
+- `POST /api/downloads` supports a torrent magnet through `source_metadata.magnet_uri`
 - `GET /api/downloads/settings`
 - `POST /api/downloads/settings` (`max_concurrent_jobs`, `default_chunk_count`, `bandwidth_limit_kbps`)
 - `GET /api/downloads/library-paths`

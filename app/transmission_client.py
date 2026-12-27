@@ -49,13 +49,29 @@ class TransmissionClient:
     def add_torrent(self, *, metainfo: bytes, download_dir: str) -> TransmissionTorrent:
         if not metainfo:
             raise TransmissionError("Torrent file is empty.")
-        payload = self._rpc(
-            "torrent-add",
+        return self._add(
             {
                 "metainfo": base64.b64encode(metainfo).decode("ascii"),
                 "download-dir": download_dir,
                 "paused": False,
-            },
+            }
+        )
+
+    def add_magnet(self, *, magnet_uri: str, download_dir: str) -> TransmissionTorrent:
+        if not magnet_uri.lower().startswith("magnet:?"):
+            raise TransmissionError("Magnet link is invalid.")
+        return self._add(
+            {
+                "filename": magnet_uri,
+                "download-dir": download_dir,
+                "paused": False,
+            }
+        )
+
+    def _add(self, arguments: dict) -> TransmissionTorrent:
+        payload = self._rpc(
+            "torrent-add",
+            arguments,
         )
         added = payload.get("torrent-added") or payload.get("torrent-duplicate")
         if not isinstance(added, dict) or not isinstance(added.get("id"), int):
