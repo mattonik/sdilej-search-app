@@ -433,7 +433,6 @@ def test_magnet_link_queues_as_torrent(app_factory) -> None:
             "/api/downloads",
             json={
                 "detail_url": magnet,
-                "title": "Legal media",
                 "source_type": "torrent",
                 "source_metadata": {"magnet_uri": magnet},
                 "destination_preset": "unsorted",
@@ -442,6 +441,7 @@ def test_magnet_link_queues_as_torrent(app_factory) -> None:
 
     assert response.status_code == 200
     assert response.json()["source_type"] == "torrent"
+    assert response.json()["title"] == "Legal media"
     assert response.json()["detail_url"] == magnet
     ping.assert_called_once()
 

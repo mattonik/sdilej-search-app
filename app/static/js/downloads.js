@@ -211,17 +211,20 @@ export const initDownloads = ({
     if (!downloadDestinationPreview) return;
     const seq = ++destinationPreviewSeq;
     const detailUrl = downloadDetailUrl?.value.trim() || "";
-    if (!detailUrl && (downloadDestinationPreset?.value || "auto") === "auto") {
+    const torrentFilename = downloadTorrentFile?.files?.[0]?.name || "";
+    if (!detailUrl && !torrentFilename && (downloadDestinationPreset?.value || "auto") === "auto") {
       downloadDestinationPreview.textContent = "Destination will be detected after you paste a URL.";
       downloadDestinationPreview.dataset.mode = "neutral";
       return;
     }
     downloadDestinationPreview.textContent = "Checking destination...";
     downloadDestinationPreview.dataset.mode = "neutral";
-    const torrentFilename = downloadTorrentFile?.files?.[0]?.name || "";
-    const previewTitle = resolveDownloadSourceType() === "torrent"
+    const sourceType = resolveDownloadSourceType();
+    const magnetTitle = sourceType === "torrent_magnet" ? new URLSearchParams(detailUrl.split("?")[1] || "").get("dn") : null;
+    const previewTitle = (sourceType === "torrent"
       ? torrentFilename.replace(/\.torrent$/i, "") || "Torrent download"
-      : detailUrl ? detailUrl.split("/").filter(Boolean).pop() || "Manual download" : "Manual download";
+      : sourceType === "torrent_magnet" ? magnetTitle || "Magnet download"
+      : detailUrl ? detailUrl.split("/").filter(Boolean).pop() || "Manual download" : "Manual download").slice(0, 500);
     const payload = {
       title: previewTitle,
       ...buildMediaRoutingPayload(),
@@ -738,7 +741,7 @@ export const initDownloads = ({
 
     const payload = {
       detail_url: detailUrl,
-      ...(sourceType === "youtube" ? { title: "YouTube video" } : isTorrentMagnet ? { title: "Magnet download" } : {}),
+      ...(sourceType === "youtube" ? { title: "YouTube video" } : {}),
       source_type: isTorrentMagnet ? "torrent" : sourceType,
       preferred_mode: sourceType === "youtube" || isTorrentMagnet ? "auto" : (downloadMode.value || "premium"),
       chunk_count: Number(downloadChunkCount.value || 1),

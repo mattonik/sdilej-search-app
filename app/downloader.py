@@ -588,6 +588,7 @@ class DownloadWorker:
                 else client.add_torrent(metainfo=metainfo, download_dir=str(transmission_dir))
             )
             self.storage.set_download_working_path(job_id, f"transmission:{torrent.torrent_id}")
+            current_title = str(job.get("title") or "")
 
             while True:
                 if self._stop_event.is_set() or self.storage.is_job_canceled(job_id):
@@ -599,6 +600,10 @@ class DownloadWorker:
                 torrent = client.get_torrent(torrent.torrent_id)
                 if torrent.error:
                     raise TransmissionError(torrent.error)
+                name = torrent.name.strip()
+                if name and name != "Torrent download" and name.lower() != torrent.hash_string.lower() and name != current_title:
+                    self.storage.update_download_title(job_id, name[:500])
+                    current_title = name
                 bytes_total = torrent.total_size or None
                 bytes_downloaded = int((bytes_total or 0) * min(max(torrent.percent_done, 0.0), 1.0))
                 self.storage.update_download_progress(

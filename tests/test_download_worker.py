@@ -176,5 +176,6 @@ def test_magnet_job_tracks_transmission_completion(storage, tmp_path, monkeypatc
 
     result = storage.get_download_job(job["id"])
     assert result["status"] == "done"
+    assert result["title"] == "Authorized magnet"
     client.add_magnet.assert_called_once()
     client.add_torrent.assert_not_called()

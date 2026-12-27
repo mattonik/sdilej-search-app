@@ -599,6 +599,8 @@ def api_downloads_enqueue(request: Request, payload: EnqueueDownloadPayload):
         file_id = payload.file_id if payload.file_id is not None else (_extract_file_id(detail_url) if source_type == "sdilej" else None)
         metadata_title = source_metadata.get("title")
         title = payload.title.strip() if payload.title else (str(metadata_title).strip() if metadata_title else None)
+        if source_type == "torrent" and source_metadata.get("magnet_uri") and not title:
+            title = (parse_qs(urlparse(detail_url).query).get("dn", [""])[0].strip()[:500] or "Fetching torrent metadata")
 
         if source_type == "sdilej" and (file_id is None or title is None):
             probe = services.client.probe_detail(detail_url=detail_url, run_preflight=False)
